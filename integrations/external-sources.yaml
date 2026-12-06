@@ -1,0 +1,113 @@
+# === 外部OSS統合マニフェスト ===
+# 再配布可否・ライセンス・必須/任意区分・導入方法・優先ルールを一元管理する。
+# 参照元に存在した Unity 固有プラグイン/スキル（LicenseRef-Unity-Companion-License）は
+# 再配布条件および汎用化方針に基づき本公開リポジトリから除外している。
+
+schema_version: 1
+
+sources:
+  - id: openspec
+    name: OpenSpec
+    repository: "https://github.com/Fission-AI/OpenSpec"
+    version: "2.3.0"
+    commit: "7413e4142d8e"
+    license: "MIT"
+    dependency_type: optional
+    distribution_mode: external_dependency
+    install_method: "npm install --save-dev @fission-ai/openspec@2.3.0"
+    local_paths:
+      - "integrations/licenses/openspec-MIT.txt"
+      - "src/harness/validation/spec_validator.py"
+    status: integrated_optional_cli
+    notes: "正式仕様・変更提案ディレクトリ構造（openspec/specs, openspec/changes）の標準化と任意 CLI strict 検証連携。再配布ではなく npm 外部依存として導入する。"
+
+  - id: superpowers
+    name: Superpowers
+    repository: "https://github.com/obra/superpowers"
+    version: "7.0.2"
+    commit: "22f0b463e7a5"
+    license: "MIT"
+    dependency_type: optional
+    distribution_mode: external_dependency
+    install_method: "Upstream plugin/skills install from https://github.com/obra/superpowers (pin tag v7.0.2 or commit 22f0b463e7a5)"
+    local_paths:
+      - "integrations/licenses/superpowers-MIT.txt"
+      - "integrations/README.md"
+    status: compatible_companion_skills
+    notes: "TDD・体系的デバッグ・計画・並列エージェント等の外部スキル群と連携。計画出力先は openspec/changes/<id>/ へ統合し、本ハーネスの事前一括承認ガードを優先する。重複スキルは独自作成しない。"
+
+  - id: reverse-spec-flow
+    name: AWS Reverse Spec Flow
+    repository: "https://github.com/aws-samples/sample-reverse-spec-flow"
+    version: "2.2.1"
+    commit: "caa0a9d147b7"
+    license: "MIT-0"
+    dependency_type: required
+    distribution_mode: ported_logic
+    install_method: "Built-in Python port in src/harness/validation/reverse_spec.py & spec_validator.py"
+    local_paths:
+      - "integrations/licenses/reverse-spec-flow-MIT-0.txt"
+      - "src/harness/validation/reverse_spec.py"
+      - "src/harness/validation/spec_validator.py"
+      - "skills/recovery-workflow/SKILL.md"
+    status: integrated_and_verified
+    notes: "分母コードグラフ・path:line 根拠検証・UNKNOWN 検出・旧新独立比較の設計思想を技術非依存の Python モジュールとして統合。"
+
+  - id: specship
+    name: AWS SpecShip
+    repository: "https://github.com/aws-samples/sample-specship"
+    version: "commit-3c75e79f5d5b"
+    commit: "3c75e79f5d5b"
+    license: "MIT"
+    dependency_type: required
+    distribution_mode: ported_logic
+    install_method: "Built-in Python port in src/harness/workflow/phase_gate.py & src/harness/guards/integrity.py"
+    local_paths:
+      - "integrations/licenses/specship-MIT.txt"
+      - "src/harness/workflow/phase_gate.py"
+      - "src/harness/guards/integrity.py"
+    status: integrated_and_verified
+    notes: "RECON/PLAN/APPROVAL/BUILD/VALIDATE/RECOVER/SHIP/RESUME 工程、独立レビュー（自己承認・SKIPPED禁止）、修復回数上限、SHA-256 Fail-Closed マニフェストを統合。SpecShip 標準の自律モードでも本ハーネスの仕様・テスト変更承認および品質ゲートは省略不可とする。"
+
+  - id: gstack
+    name: gstack
+    repository: "https://github.com/garrytan/gstack"
+    version: "unpinned-optional-companion"
+    commit: "not-vendored"
+    license: "MIT"
+    dependency_type: optional
+    distribution_mode: not_installed
+    install_method: "Optional companion skills from https://github.com/garrytan/gstack (pin a verified commit before adopting in production)"
+    local_paths:
+      - "integrations/README.md"
+    status: optional_uninstalled_guide_only
+    notes: "参照元には未導入。レビュー・QA・安全ガード等の任意連携先として責務分担と導入指針を記載。未導入のため導入済みとは扱わない。"
+
+  - id: mkdocs-material
+    name: MkDocs Material
+    repository: "https://github.com/squidfunk/mkdocs-material"
+    version: "9.8.2"
+    commit: "bcc3f2876417"
+    license: "MIT"
+    dependency_type: optional
+    distribution_mode: external_dependency
+    install_method: "pip install 'guarded-ai-dev-harness[docs]'"
+    local_paths:
+      - "pyproject.toml"
+      - "src/harness/reporting/portal_builder.py"
+    status: integrated_and_verified
+    notes: "日本語検索・Mermaid図・状態バッジ対応のローカル仕様ポータル生成基盤。任意依存（[docs] / [full]）として導入可能。"
+
+  - id: mermaid
+    name: Mermaid
+    repository: "https://github.com/mermaid-js/mermaid"
+    version: "11.x (CDN/runtime rendering in portal)"
+    commit: "external-runtime"
+    license: "MIT"
+    dependency_type: optional
+    distribution_mode: external_dependency
+    install_method: "Rendered in MkDocs portal via mermaid@11 or local self-hosted bundle"
+    local_paths:
+      - "src/harness/reporting/portal_builder.py"
+    status: integrated_optional_portal
+    notes: "仕様書のフローチャート・状態遷移図・画面遷移図の標準記述形式。オフライン環境では自前バンドルへ差し替え可能。"

@@ -1,0 +1,24 @@
+# === FAST ワークフロー（軽微・低リスク修正） ===
+id: fast
+name: FAST Workflow
+description: 軽微な文言修正や低リスク修正向け。必要最小限の調査・実装・テスト・品質確認を行う。
+max_repair_cycles: 3
+require_independent_reviewer: false
+
+stages:
+  - id: spec_check
+    specship_phase: plan
+    role: spec-agent
+    skills: [development-router, spec-review, change-approval-batch]
+    description: "保護対象（仕様・テスト・画像）の変更要否を確認する。保護対象を変更する場合は必ず一括承認を取得する。ロジック変更が必要なら STANDARD へ昇格する。"
+  - id: minimal_change
+    specship_phase: build
+    role: developer
+    skills: [protected-change-validation]
+    description: "最小限の修正を実施し、関連高速テストを実行する。"
+  - id: verify_and_docs
+    specship_phase: ship
+    role: documentation-agent
+    skills: [diff-explain, documentation-generation, protected-change-validation]
+    gate_command: "guarded-harness validate --strict"
+    description: "品質ゲートと承認ガードを確認し、変更差分を簡潔に報告して完了する。"

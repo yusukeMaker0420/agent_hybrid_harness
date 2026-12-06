@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://guarded-ai-dev-harness.local/schemas/models-config.schema.json",
+  "title": "Guarded AI Dev Harness Models Configuration",
+  "description": "Centralized, tool-agnostic model tier and role assignment configuration without hardcoded personal credentials or unverified model IDs.",
+  "type": "object",
+  "required": ["schema_version", "default_tool", "tools", "roles"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "default_tool": { "type": "string", "enum": ["antigravity", "codex", "cursor", "generic"] },
+    "fallback_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "when_unset": { "type": "string", "enum": ["tool_default"] },
+        "order": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["role_override", "tier_mapping", "tool_default"] }
+        }
+      }
+    },
+    "tools": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["verification_status", "tier_mapping"],
+        "properties": {
+          "verification_status": { "type": "string" },
+          "tier_mapping": {
+            "type": "object",
+            "properties": {
+              "high": { "type": "string" },
+              "default": { "type": "string" },
+              "medium": { "type": "string" },
+              "light": { "type": "string" }
+            }
+          },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "roles": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["tier", "purpose"],
+        "properties": {
+          "tier": { "type": "string", "enum": ["high", "default", "medium", "light"] },
+          "purpose": { "type": "string" },
+          "model_override": { "type": ["string", "null"] },
+          "fallback_tier": { "type": "string", "enum": ["high", "default", "medium", "light"] }
+        }
+      }
+    }
+  }
+}

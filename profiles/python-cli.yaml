@@ -1,0 +1,31 @@
+# === プロジェクトプロファイル例: Python CLI / ライブラリ ===
+schema_version: 1
+project:
+  name: sample-python-cli
+  description: "UI・DBを持たないPython CLI/ライブラリ向けプロファイルテンプレート"
+  type: cli
+  languages: [python]
+  frameworks: []
+  default_language: ja
+  has_ui: false
+  has_database: false
+  has_api: false
+paths:
+  source_roots: [src]
+  test_roots: [tests]
+  specs_dir: openspec/specs
+  changes_dir: openspec/changes
+  screens_dir: docs/screens
+  contracts_dir: contracts
+  artifacts_dir: artifacts
+commands:
+  test: ["{python}", "-m", "pytest", "-q", "--junitxml=artifacts/test-results/pytest.xml"]
+  test_results_format: junit_xml
+  test_results_path: artifacts/test-results/pytest.xml
+  build: []
+  static_analysis: []
+acceptance:
+  methods: [cli]
+adapters:
+  agent_tools: [antigravity, codex, cursor]
+  optional_tech_adapters: []

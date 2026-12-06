@@ -1,0 +1,28 @@
+openapi: 3.0.3
+info:
+  title: Sample Task API
+  version: "1.0.0"
+paths:
+  /api/tasks:
+    get:
+      summary: タスク一覧取得
+    post:
+      summary: タスク新規作成
+components:
+  schemas:
+    TaskRecord:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          nullable: false
+        priority:
+          type: integer
+          nullable: false
+          default: 1
+        status:
+          type: string
+          nullable: false
+          default: open

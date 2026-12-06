@@ -1,0 +1,34 @@
+# === プロジェクトプロファイル例: Unity（オプションアダプター使用） ===
+# CoreはUnityに依存しない。Unity環境でのみ optional_tech_adapters: [unity] を有効化する。
+schema_version: 1
+project:
+  name: sample-unity-project
+  description: "Unity プロジェクト向けオプションプロファイル（ゲーム固有情報なし）"
+  type: game
+  languages: [csharp]
+  frameworks: [unity]
+  default_language: ja
+  has_ui: true
+  has_database: false
+  has_api: false
+paths:
+  source_roots: [Assets/Scripts]
+  test_roots: [Assets/Tests]
+  specs_dir: openspec/specs
+  changes_dir: openspec/changes
+  screens_dir: docs/screens
+  contracts_dir: contracts
+  artifacts_dir: artifacts
+protected_paths:
+  specs: ["openspec/specs/**", "docs/screens/*.md", "docs/overview/**"]
+  contracts: ["contracts/**", "**/*.sql"]
+  tests: ["Assets/Tests/**"]
+  screenshots: ["docs/screens/assets/**"]
+  gates_and_runners: ["harness.yaml", "Packages/manifest.json", "ProjectSettings/ProjectVersion.txt"]
+  guard_system: ["AGENTS.md", ".agents/skills/**", ".harness/rules/**", ".githooks/**", ".github/workflows/**"]
+  generated_excluded: ["artifacts/**", "site/**", ".cursor/rules/**", ".cursor/skills/**"]
+acceptance:
+  methods: [game]
+adapters:
+  agent_tools: [antigravity, codex, cursor]
+  optional_tech_adapters: [unity]

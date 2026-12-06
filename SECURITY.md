@@ -1,0 +1,35 @@
+# Security Policy (`SECURITY.md`)
+
+## 1. Security Model & Honest Trust Boundaries
+
+`guarded-ai-dev-harness` enforces mechanical checks in code rather than relying solely on AI prompts. However, **local file-based guards running under the same OS user account as an AI coding agent cannot provide cryptographic tamper-proofing on their own**.
+
+Understanding the distinction between **mechanically prevented**, **post-hoc detected**, and **agent-compliance dependent** controls is essential:
+
+| Layer | What It Can Do | Known Limitations |
+|---|---|---|
+| Local CLI (`approval check`, `validate --strict`, `safety.py`) | Mechanically blocks command injection, dangerous command patterns, path traversal, symlink escape, secret log leakage, unapproved protected diffs, test weakening, and stale results when executed. | An AI agent running with full shell access under the same OS user can bypass local hooks (`--no-verify`) or edit local files unless isolated. |
+| Local Git Hooks (`.githooks/pre-commit`) | Automatically checks sync drift and approval scope before commit (both working tree and staged index). | Can be bypassed with `--no-verify` by a local process with the same OS privileges. |
+| Trusted CI + Protected Branches + CODEOWNERS + Human PR Review | **Final authoritative trust boundary.** Verifies diffs against the trusted base branch and enforces independent human review. | Requires repository administrators to enable branch protection and required status checks on GitHub/GitLab. |
+| Optional OpenSSH Attestation (`GUARDED_HARNESS_TRUST_DIR`) | Verifies signed review/acceptance statements using `ssh-keygen -Y verify` against operator-managed `allowed_signers`. | Requires keys and `allowed_signers` to be stored outside agent-writable directories. |
+
+## 2. Outbound Network & Data Transmission
+
+- `guarded-ai-dev-harness` itself **never** transmits source code, specifications, tests, or logs to any proprietary external telemetry server.
+- When calling optional OpenSpec CLI, `OPENSPEC_TELEMETRY=0` is explicitly set.
+- Generated MkDocs portals reference Mermaid from CDN by default when rendered in a browser; offline or air-gapped teams should replace `extra_javascript` with a self-hosted local Mermaid bundle.
+- **AI Model Providers**: What data is transmitted to AI model vendors (Google, OpenAI, Anthropic, etc.) is governed solely by the configuration, privacy controls, and contract of the AI coding tool you use (Antigravity, Codex, Cursor, etc.).
+
+## 3. Prohibited Operations
+
+By design and policy, the harness prohibits autonomous execution of:
+- Production environment or production database access/mutations
+- Cloud resource or IAM / authentication mutations
+- Destructive Git operations (`git push --force`, `git reset --hard`, `git clean -fd`) and unapproved `git push` / deploy
+- Piping remote scripts directly to a shell (`curl ... | sh`, `irm ... | iex`)
+- Editing or deleting files outside the workspace repository
+- OS desktop mouse/keyboard/focus takeover during testing or acceptance
+
+## 4. Reporting Vulnerabilities
+
+If you discover a security flaw in `guarded-ai-dev-harness` (such as a guard bypass, path traversal, or command injection vector), please report it privately to the repository maintainers before disclosing it publicly. Do not include live credentials or customer data in bug reports.

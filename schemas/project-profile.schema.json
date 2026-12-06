@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://guarded-ai-dev-harness.local/schemas/project-profile.schema.json",
+  "title": "Guarded AI Dev Harness Project Profile",
+  "description": "Schema for project-specific configuration (harness.yaml or .harness/profile.yaml).",
+  "type": "object",
+  "required": ["schema_version", "project"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "project": {
+      "type": "object",
+      "required": ["name", "type", "languages"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "type": {
+          "type": "string",
+          "enum": ["cli", "library", "web_app", "api_server", "desktop_app", "game", "monorepo", "other"]
+        },
+        "languages": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "frameworks": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "default_language": { "type": "string", "default": "ja" },
+        "has_ui": { "type": "boolean", "default": false },
+        "has_database": { "type": "boolean", "default": false },
+        "has_api": { "type": "boolean", "default": false }
+      }
+    },
+    "paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source_roots": { "type": "array", "items": { "type": "string" } },
+        "test_roots": { "type": "array", "items": { "type": "string" } },
+        "specs_dir": { "type": "string", "default": "openspec/specs" },
+        "changes_dir": { "type": "string", "default": "openspec/changes" },
+        "screens_dir": { "type": "string", "default": "docs/screens" },
+        "contracts_dir": { "type": "string", "default": "contracts" },
+        "artifacts_dir": { "type": "string", "default": "artifacts" }
+      }
+    },
+    "commands": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "test": { "type": "array", "items": { "type": "string" } },
+        "test_results_format": { "type": "string", "enum": ["junit_xml", "nunit_xml", "json", "exit_code"] },
+        "test_results_path": { "type": ["string", "null"] },
+        "build": { "type": "array", "items": { "type": "string" } },
+        "static_analysis": { "type": "array", "items": { "type": "string" } },
+        "app_launch": { "type": "array", "items": { "type": "string" } },
+        "db_verify": { "type": "array", "items": { "type": "string" } },
+        "schema_inspect": { "type": "array", "items": { "type": "string" } },
+        "screenshot_capture": { "type": "array", "items": { "type": "string" } },
+        "code_quality": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "timeouts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "test_seconds": { "type": "integer", "minimum": 5, "maximum": 3600 },
+        "build_seconds": { "type": "integer", "minimum": 5, "maximum": 3600 },
+        "command_seconds": { "type": "integer", "minimum": 5, "maximum": 3600 }
+      }
+    },
+    "protected_paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "specs": { "type": "array", "items": { "type": "string" } },
+        "contracts": { "type": "array", "items": { "type": "string" } },
+        "tests": { "type": "array", "items": { "type": "string" } },
+        "screenshots": { "type": "array", "items": { "type": "string" } },
+        "gates_and_runners": { "type": "array", "items": { "type": "string" } },
+        "guard_system": { "type": "array", "items": { "type": "string" } },
+        "generated_excluded": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fail_on_zero_tests": { "type": "boolean" },
+        "fail_on_missing_test_results": { "type": "boolean" },
+        "fail_on_unverified_specs_in_strict": { "type": "boolean" },
+        "fail_on_missing_evidence_citation": { "type": "boolean" },
+        "fail_on_sample_in_official_specs": { "type": "boolean" },
+        "fail_on_sync_drift": { "type": "boolean" },
+        "fail_on_integrity_mismatch": { "type": "boolean" },
+        "require_independent_reviewer": { "type": "boolean" },
+        "require_signed_attestation": { "type": "boolean" },
+        "require_openspec_cli": { "type": "boolean" },
+        "max_repair_cycles": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "max_same_issue_repairs": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "evidence_max_age_hours": { "type": "integer", "minimum": 1, "maximum": 168 }
+      }
+    },
+    "approval_guard": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "require_batch_approval": { "type": "boolean" },
+        "approval_record_filename": { "type": "string" },
+        "forbid_self_approval": { "type": "boolean" },
+        "forbidden_approver_names": { "type": "array", "items": { "type": "string" } },
+        "require_git_user_name": { "type": "boolean" },
+        "require_spec_attribution_on_modify": { "type": "boolean" }
+      }
+    },
+    "safety": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allow_network": { "type": "boolean" },
+        "allowed_commands": { "type": "array", "items": { "type": "string" } },
+        "forbidden_command_patterns": { "type": "array", "items": { "type": "string" } },
+        "forbid_desktop_input_takeover": { "type": "boolean" },
+        "forbid_production_db_access": { "type": "boolean" }
+      }
+    },
+    "acceptance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "methods": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["cli", "api", "web_browser", "gui_app", "game", "manual"] }
+        }
+      }
+    },
+    "external_oss": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "openspec": { "type": "boolean" },
+        "superpowers": { "type": "boolean" },
+        "specship": { "type": "boolean" },
+        "reverse_spec_flow": { "type": "boolean" },
+        "gstack": { "type": "boolean" },
+        "mkdocs_material": { "type": "boolean" }
+      }
+    },
+    "adapters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agent_tools": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["antigravity", "codex", "cursor"] }
+        },
+        "optional_tech_adapters": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "pr_guard": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "review_above_files": { "type": "integer", "minimum": 1 },
+        "review_above_lines": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

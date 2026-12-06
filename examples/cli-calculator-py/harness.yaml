@@ -1,0 +1,37 @@
+schema_version: 1
+project:
+  name: cli-calculator-py
+  description: "UI・DBを持たないPython CLI/ライブラリ検証サンプル"
+  type: cli
+  languages: [python]
+  frameworks: []
+  default_language: ja
+  has_ui: false
+  has_database: false
+  has_api: false
+paths:
+  source_roots: [src]
+  test_roots: [tests]
+  specs_dir: openspec/specs
+  changes_dir: openspec/changes
+  screens_dir: docs/screens
+  contracts_dir: contracts
+  artifacts_dir: artifacts
+commands:
+  test: ["{python}", "-m", "pytest", "-q", "--junitxml=artifacts/test-results/pytest.xml"]
+  test_results_format: junit_xml
+  test_results_path: artifacts/test-results/pytest.xml
+  build: []
+  static_analysis: []
+gates:
+  fail_on_zero_tests: true
+  fail_on_missing_test_results: true
+  fail_on_unverified_specs_in_strict: true
+  fail_on_sync_drift: false
+  fail_on_integrity_mismatch: false
+  require_openspec_cli: false
+acceptance:
+  methods: [cli]
+adapters:
+  agent_tools: [antigravity, codex, cursor]
+  optional_tech_adapters: []

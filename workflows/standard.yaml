@@ -1,0 +1,48 @@
+# === STANDARD ワークフロー（通常機能追加・バグ修正・仕様変更） ===
+id: standard
+name: STANDARD Workflow
+description: 通常の機能追加、バグ修正、仕様変更向けの標準 SDD + TDD ワークフロー。
+max_repair_cycles: 3
+require_independent_reviewer: true
+require_red_before_green: true
+
+stages:
+  - id: request_and_spec
+    specship_phase: recon
+    role: spec-agent
+    skills: [development-router, spec-review]
+    description: "既存仕様とコードを読み取り専用で調査し、チェック仕様・フローチャート・判断表・受け入れ条件を含む変更案を作成する（正式仕様は未編集）。"
+  - id: impact_and_plan
+    specship_phase: plan
+    role: planner
+    skills: [impact-analysis, change-approval-batch]
+    gate_command: "guarded-harness phase-gate --phase plan --change-id <id>"
+    description: "影響範囲・テスト階層選定・追加/変更/削除テスト案・実装手順を作成する（テスト未編集）。"
+  - id: batch_approval
+    specship_phase: approval
+    role: orchestrator
+    skills: [change-approval-batch, protected-change-validation]
+    gate_command: "guarded-harness phase-gate --phase approval --change-id <id>"
+    description: "仕様・テスト・スクリーンショット変更案を一括提示し、人間の明示承認後に承認範囲を固定する。承認範囲内は自律進行する。"
+  - id: test_red
+    specship_phase: build
+    role: test-agent
+    skills: [spec-test-generation, test-quality-audit]
+    description: "承認済みテストを実装し、期待される理由での失敗（RED）を確認する。"
+  - id: implement_green
+    specship_phase: build
+    role: developer
+    skills: [feature-development, bugfix]
+    description: "承認済み仕様・テストを満たす最小実装を行い、GREEN を確認する。範囲外判明時は停止して追加承認を求める。"
+  - id: independent_review_and_acceptance
+    specship_phase: validate
+    role: reviewer
+    skills: [adversarial-review, acceptance-testing, test-quality-audit, protected-change-validation]
+    gate_command: "guarded-harness phase-gate --phase validate --change-id <id>"
+    description: "独立レビュアーによる承認差分・テスト品質検証と、Acceptance Agent によるユーザー視点検収を実施する。"
+  - id: quality_gate_and_docs
+    specship_phase: ship
+    role: documentation-agent
+    skills: [documentation-generation, diff-explain, spec-traceability]
+    gate_command: "guarded-harness validate --strict --change-id <id>"
+    description: "承認済み仕様・関連資料・スクリーンショット・ポータルを自動更新し、品質ゲートと review-diff を通過して完了する。"

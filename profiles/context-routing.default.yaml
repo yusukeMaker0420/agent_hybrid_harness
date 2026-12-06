@@ -1,0 +1,128 @@
+# === 動的コンテキストルーティング定義（技術非依存正本） ===
+# 依頼文・変更対象パス・工程から必要な Rules / Skills / Templates のみを段階的に選択する。
+
+schema_version: 1
+
+always_load:
+  - "AGENTS.md"
+
+domains:
+  development:
+    rule: ".harness/rules/development.md"
+    cursor_globs: ["src/**/*", "app/**/*", "lib/**/*"]
+    cursor_description: "開発規範（最小実装・現行コード無条件信頼禁止・修復上限）"
+    trigger_keywords: ["バグ", "修正", "bug", "fix", "実装", "機能", "追加", "feature"]
+    trigger_paths: ["src/", "app/", "lib/"]
+    trigger_stages: ["minimal_change", "implement_green", "impact_and_plan"]
+    depends_on_rules: []
+    skills: ["feature-development", "bugfix"]
+    templates: []
+
+  spec-authoring:
+    rule: ".harness/rules/spec-authoring.md"
+    cursor_globs: ["openspec/specs/**/*.md", "openspec/changes/**/*.md"]
+    cursor_description: "仕様書作成規範（単一正本・path:line根拠・UNKNOWN明示）"
+    trigger_keywords: ["仕様", "spec", "要件", "openspec", "受け入れ条件"]
+    trigger_paths: ["openspec/specs/", "openspec/changes/"]
+    trigger_stages: ["request_and_spec", "spec_check"]
+    depends_on_rules: ["pr-change-management"]
+    skills: ["spec-review"]
+    templates: [".harness/templates/check-spec.md"]
+
+  check-spec:
+    rule: ".harness/rules/check-spec.md"
+    cursor_globs: ["openspec/specs/**/*.md"]
+    cursor_description: "チェック仕様記述規範（CHK-XXX・フローチャート・判断表・DB/API集約）"
+    trigger_keywords: ["チェック", "CHK-", "判定", "フローチャート", "判断表", "バリデーション", "入力チェック"]
+    trigger_paths: ["openspec/specs/"]
+    trigger_stages: ["request_and_spec"]
+    depends_on_rules: ["spec-authoring"]
+    skills: ["spec-review"]
+    templates: [".harness/templates/check-spec.md"]
+
+  screen-spec:
+    rule: ".harness/rules/screen-spec.md"
+    cursor_globs: ["docs/screens/*.md"]
+    cursor_description: "画面仕様記述規範（表示・入力・操作・遷移・スクリーンショット管理）"
+    trigger_keywords: ["画面", "UI", "スクリーン", "SCR-", "文言", "表示", "レイアウト", "デザイン", "スクリーンショット"]
+    trigger_paths: ["docs/screens/"]
+    trigger_stages: ["spec_check", "request_and_spec"]
+    depends_on_rules: ["spec-authoring"]
+    skills: ["acceptance-testing"]
+    templates: [".harness/templates/screen-spec.md"]
+
+  test-design:
+    rule: ".harness/rules/test-design.md"
+    cursor_globs: ["tests/**/*", "test/**/*", "**/*.test.*", "**/*.spec.*"]
+    cursor_description: "テスト戦略・品質規範（テストピラミッド・RED先行・期待値保護・0件不合格）"
+    trigger_keywords: ["テスト", "test", "RED", "TDD", "回帰", "契約テスト", "結合テスト", "E2E"]
+    trigger_paths: ["tests/", "test/", "__tests__/"]
+    trigger_stages: ["test_red", "impact_and_plan"]
+    depends_on_rules: ["check-spec", "pr-change-management"]
+    skills: ["spec-test-generation", "test-quality-audit"]
+    templates: []
+
+  data-api-integrity:
+    rule: ".harness/rules/data-api-integrity.md"
+    cursor_globs: ["contracts/**/*", "db/**/*", "**/openapi*"]
+    cursor_description: "DB・API・データ契約整合性規範（項目欠落・トランザクション・権限・テナント分離）"
+    trigger_keywords: ["DB", "データベース", "テーブル", "カラム", "SQL", "SQLite", "API", "OpenAPI", "契約", "マイグレーション", "トランザクション", "冪等"]
+    trigger_paths: ["contracts/", "db/"]
+    trigger_stages: ["impact_compatibility_and_plan"]
+    depends_on_rules: ["check-spec", "security"]
+    skills: ["impact-analysis"]
+    templates: [".harness/templates/check-spec.md"]
+
+  acceptance:
+    rule: ".harness/rules/acceptance.md"
+    cursor_globs: ["artifacts/verdicts/*.json", "artifacts/reports/*"]
+    cursor_description: "独立レビュー・AI検収規範（自己承認禁止・ユーザー視点検収・証拠記録）"
+    trigger_keywords: ["レビュー", "検収", "verdict", "監査", "audit", "探索的テスト"]
+    trigger_paths: ["artifacts/verdicts/", "artifacts/reports/"]
+    trigger_stages: ["independent_review_and_acceptance", "quality_gate_and_docs"]
+    depends_on_rules: ["pr-change-management"]
+    skills: ["adversarial-review", "acceptance-testing", "test-quality-audit"]
+    templates: [".harness/templates/acceptance-report.md", ".harness/templates/verdict.json"]
+
+  security:
+    rule: ".harness/rules/security.md"
+    cursor_globs: ["contracts/**/*", "db/**/*", ".github/**/*"]
+    cursor_description: "安全性・危険操作制御規範（本番隔離・権限制御・シークレット保護・入力奪取禁止）"
+    trigger_keywords: ["権限", "認可", "認証", "テナント", "セキュリティ", "security", "シークレット", "本番", "クラウド", "IAM"]
+    trigger_paths: ["contracts/", "db/", ".github/"]
+    trigger_stages: []
+    depends_on_rules: []
+    skills: ["protected-change-validation"]
+    templates: []
+
+  pr-change-management:
+    rule: ".harness/rules/pr-change-management.md"
+    cursor_globs: [".github/**/*", "openspec/changes/**/approval.json"]
+    cursor_description: "一括承認・変更者記録・差分説明規範"
+    trigger_keywords: ["承認", "PR", "差分", "review-diff", "仕様変更", "テスト変更"]
+    trigger_paths: ["openspec/", "tests/", "docs/screens/", ".github/"]
+    trigger_stages: ["batch_approval", "quality_gate_and_docs"]
+    depends_on_rules: []
+    skills: ["change-approval-batch", "protected-change-validation", "diff-explain"]
+    templates: [".harness/templates/batch-approval-request.md", ".harness/templates/review-diff.md"]
+
+special_profiles:
+  recovery:
+    rules:
+      - ".harness/rules/spec-authoring.md"
+      - ".harness/rules/check-spec.md"
+      - ".harness/rules/data-api-integrity.md"
+      - ".harness/rules/screen-spec.md"
+    skills: ["recovery-workflow", "spec-review", "spec-traceability"]
+    templates: [".harness/templates/check-spec.md", ".harness/templates/screen-spec.md"]
+    roles: ["recovery-agent", "spec-agent"]
+
+  refactor:
+    rules:
+      - ".harness/rules/development.md"
+      - ".harness/rules/test-design.md"
+      - ".harness/rules/acceptance.md"
+      - ".harness/rules/pr-change-management.md"
+    skills: ["refactoring-workflow", "impact-analysis", "adversarial-review", "test-quality-audit"]
+    templates: [".harness/templates/review-diff.md"]
+    roles: ["planner", "test-agent", "developer", "reviewer"]

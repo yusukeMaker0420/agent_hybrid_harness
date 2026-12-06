@@ -1,0 +1,39 @@
+# === REFACTOR ワークフロー（振る舞い維持の段階的構造改善） ===
+id: refactor
+name: REFACTOR Workflow
+description: 既存仕様と外部振る舞いを維持したまま内部構造を安全に改善するワークフロー。
+max_repair_cycles: 3
+require_independent_reviewer: true
+
+stages:
+  - id: baseline_and_audit
+    specship_phase: recon
+    role: planner
+    skills: [refactoring-workflow, impact-analysis]
+    description: "コード品質ベースライン計測・アーキテクチャ監査・技術的負債分類・依存関係調査を行う（機能仕様の変更やバグ修正を混在させない）。"
+  - id: characterization_plan
+    specship_phase: plan
+    role: test-agent
+    skills: [refactoring-workflow, spec-test-generation]
+    description: "既存振る舞いを固定するための Characterization Test 案と段階的改善計画を作成する。"
+  - id: batch_approval
+    specship_phase: approval
+    role: orchestrator
+    skills: [change-approval-batch, protected-change-validation]
+    description: "Characterization Test の追加・変更等、保護対象に関わる変更案を一括承認する。"
+  - id: lock_behavior_green
+    specship_phase: build
+    role: test-agent
+    skills: [refactoring-workflow, test-quality-audit]
+    description: "変更前の挙動を固定するテストを追加・実行し、全 GREEN を確認する。"
+  - id: incremental_refactor
+    specship_phase: build
+    role: developer
+    skills: [refactoring-workflow]
+    description: "小さなステップごとに内部構造を改善し、各ステップで既存・回帰テスト GREEN を維持する。"
+  - id: compare_and_review
+    specship_phase: validate
+    role: reviewer
+    skills: [adversarial-review, refactoring-workflow, protected-change-validation]
+    gate_command: "guarded-harness validate --strict --change-id <id>"
+    description: "変更前後の振る舞い比較・品質指標比較・独立レビューを実施し、仕様変更や回帰がないことを確認して完了する。"

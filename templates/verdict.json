@@ -1,0 +1,14 @@
+{
+  "change_id": "example-change",
+  "workflow": "standard",
+  "reviewer_id": "independent-reviewer",
+  "developer_id": "developer",
+  "verdict": "PASS",
+  "checked_at": "2026-01-01T00:00:00+00:00",
+  "evidence_paths": [
+    "artifacts/validations/latest.json"
+  ],
+  "blocking_issues": [],
+  "warnings": [],
+  "summary": "Independent review verified spec compliance, approval scope, and test integrity."
+}

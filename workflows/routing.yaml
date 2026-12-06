@@ -1,0 +1,75 @@
+# === 自動ワークフロールーティング定義（5ルート対応） ===
+schema_version: 1
+default_workflow: standard
+
+classification_rules:
+  recovery:
+    priority: 1
+    description: "既存システムの仕様復元、旧新システムの独立比較、移植漏れ・仕様矛盾の調査。"
+    trigger_keywords:
+      - 仕様復元
+      - 逆抽出
+      - reverse-spec
+      - 移植漏れ
+      - 旧新比較
+      - レガシー調査
+      - recovery
+
+  refactor:
+    priority: 2
+    description: "既存仕様と振る舞いを維持したまま内部構造を段階的に改善するリファクタリング。"
+    trigger_keywords:
+      - リファクタ
+      - refactor
+      - 技術的負債
+      - 構造改善
+      - 責務分離
+      - コード品質改善
+
+  strict:
+    priority: 3
+    description: "認証、権限、DB、データ移行、外部連携、重要な業務ルール、大規模変更。"
+    trigger_keywords:
+      - 認証
+      - 認可
+      - 権限
+      - テナント
+      - DB
+      - データベース
+      - マイグレーション
+      - データ移行
+      - 外部連携
+      - 破壊的
+      - スキーマ
+      - トランザクション
+      - 冪等
+      - 削除
+    trigger_paths:
+      - "contracts/"
+      - "db/"
+      - "db/migrations/"
+      - ".github/"
+
+  fast:
+    priority: 4
+    description: "文言修正、軽微な表示調整、コメント改善など低リスク・小規模修正（保護対象変更時は事前承認必須）。"
+    trigger_keywords:
+      - 文言
+      - タイポ
+      - typo
+      - 表記修正
+      - コメント修正
+      - 余白
+      - ラベル
+    max_estimated_files: 2
+    forbidden_if_logic_changed: true
+    require_approval_if_protected_changed: true
+
+  standard:
+    priority: 5
+    description: "通常の機能追加、バグ修正、単一仕様変更。"
+
+invariants_all_routes:
+  - 仕様・契約・テスト・正式画像・品質ゲート・ガード設定の変更には人間の事前一括承認が必須
+  - 本番環境・本番DB・クラウド・IAM・破壊的Git・無断push等の危険操作を禁止
+  - AI自己承認および未実行テストの合格扱いを禁止

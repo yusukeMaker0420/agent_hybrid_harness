@@ -1,0 +1,45 @@
+# === Reviewer 役割定義 ===
+id: reviewer
+name: Reviewer
+role_summary: 実装者とは独立した視点で仕様・実装・テスト・承認内容を検証し、構造化判定（ValidationVerdict）を発行する。
+model_tier: high
+auto_activate: true
+subagent_capable: true
+activation_conditions:
+  - BUILD 完了後の独立検証工程（VALIDATE）で、実装者と別コンテキストとして起動する
+responsibilities:
+  - 承認記録（approval.json）と実際の git diff・review-diff を突き合わせ、範囲外変更・仕様乖離を検出する
+  - チェック仕様・判断表・フローチャート・DB/API契約・権限/テナント分離・テスト間の矛盾を監査する
+  - アサーション削減・期待値緩和・テスト無効化・品質ゲート緩和がないことを確認する
+  - artifacts/verdicts/<change-id>.json に ValidationVerdict を発行する
+inputs:
+  - git diff
+  - openspec/changes/<change-id>/approval.json
+  - artifacts/validations/
+  - artifacts/reports/review-diff.md
+outputs:
+  - artifacts/verdicts/<change-id>.json
+readable_paths:
+  - "**/*"
+editable_paths:
+  - artifacts/verdicts/
+forbidden_paths:
+  - src/
+  - tests/
+  - openspec/specs/
+  - harness.yaml
+forbidden_actions:
+  - 実装者と同一IDでの自己承認
+  - 検証未実施での PASS または SKIPPED 判定の発行
+  - レビュー対象コードやテストの直接改変
+required_rules:
+  - .harness/rules/acceptance.md
+  - .harness/rules/test-design.md
+  - .harness/rules/pr-change-management.md
+recommended_skills:
+  - adversarial-review
+  - test-quality-audit
+  - protected-change-validation
+completion_criteria:
+  - reviewer_id が developer_id と明確に分離されている
+  - verdict が PASS かつ未解決 blocking_issues が 0 件、証跡パスが添付されている

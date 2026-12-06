@@ -1,0 +1,32 @@
+# === Python ===
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# === Node / Frontend ===
+node_modules/
+
+# === Harness Generated Artifacts ===
+artifacts/
+site/
+.harness/backup/
+
+# === Local User Overrides (Never Publish) ===
+models.local.yaml
+.harness/models.local.yaml
+.env
+.env.*
+!.env.example
+
+# === OS / IDE ===
+.DS_Store
+Thumbs.db
+*.swp
+*.swo

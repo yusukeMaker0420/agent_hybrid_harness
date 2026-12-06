@@ -1,0 +1,16 @@
+# === 個人ローカル用モデル上書き設定サンプル ===
+# `.harness/models.local.yaml` へコピーして利用する（.gitignore 対象のため公開されない）。
+# API キーなどのシークレットは記載しないこと。
+
+default_tool: antigravity
+
+roles:
+  orchestrator:
+    tier: high
+    model_override: null
+  developer:
+    tier: default
+    model_override: null
+  reviewer:
+    tier: high
+    model_override: null

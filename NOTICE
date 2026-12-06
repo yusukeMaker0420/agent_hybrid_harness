@@ -1,0 +1,44 @@
+NOTICE — Third-Party Open Source Attributions
+
+guarded-ai-dev-harness incorporates design patterns, ported validation logic,
+or optional integrations with the following open-source projects.
+All third-party components remain under their respective licenses.
+
+1. OpenSpec (@fission-ai/openspec)
+   - Repository: https://github.com/Fission-AI/OpenSpec
+   - License: MIT License (Copyright (c) 2025 FISSION AI INC)
+   - Usage: Optional external CLI dependency and specification directory convention.
+   - License text: integrations/licenses/openspec-MIT.txt
+
+2. Superpowers
+   - Repository: https://github.com/obra/superpowers
+   - License: MIT License (Copyright (c) 2025 Jesse Vincent)
+   - Usage: Optional companion skills workflow integration (not re-bundled).
+   - License text: integrations/licenses/superpowers-MIT.txt
+
+3. AWS Reverse Spec Flow
+   - Repository: https://github.com/aws-samples/sample-reverse-spec-flow
+   - License: MIT No Attribution (MIT-0) (Copyright Amazon.com, Inc. or its affiliates)
+   - Usage: Ported code-graph denominator, path:line evidence validation, and UNKNOWN tracking concepts.
+   - License text: integrations/licenses/reverse-spec-flow-MIT-0.txt
+
+4. AWS SpecShip
+   - Repository: https://github.com/aws-samples/sample-specship
+   - License: MIT License (Copyright (c) 2026 YungJun0112 and contributors)
+   - Usage: Ported phase-gate workflow, independent review enforcement, repair cycle limits, and fail-closed SHA-256 manifest verification.
+   - License text: integrations/licenses/specship-MIT.txt
+
+5. MkDocs Material
+   - Repository: https://github.com/squidfunk/mkdocs-material
+   - License: MIT License
+   - Usage: Optional external Python dependency (`[docs]` / `[full]`) for specification portal generation.
+
+6. Mermaid
+   - Repository: https://github.com/mermaid-js/mermaid
+   - License: MIT License
+   - Usage: Diagram notation and optional browser rendering in generated specification portals.
+
+7. gstack (Optional Companion Guide Only — Not Bundled / Not Installed)
+   - Repository: https://github.com/garrytan/gstack
+   - License: MIT License
+   - Usage: Documented as an optional companion skill set in integrations/README.md.

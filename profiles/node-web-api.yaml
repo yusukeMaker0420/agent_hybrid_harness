@@ -1,0 +1,31 @@
+# === プロジェクトプロファイル例: Node.js Web API + UI + SQLite ===
+schema_version: 1
+project:
+  name: sample-node-web-api
+  description: "UI・REST API・SQLiteを持つNode.js Webアプリ向けプロファイルテンプレート"
+  type: web_app
+  languages: [javascript]
+  frameworks: [node-http]
+  default_language: ja
+  has_ui: true
+  has_database: true
+  has_api: true
+paths:
+  source_roots: [src]
+  test_roots: [tests]
+  specs_dir: openspec/specs
+  changes_dir: openspec/changes
+  screens_dir: docs/screens
+  contracts_dir: contracts
+  artifacts_dir: artifacts
+commands:
+  test: ["node", "scripts/run-tests.mjs"]
+  test_results_format: json
+  test_results_path: artifacts/test-results/node-tests.json
+  build: []
+  static_analysis: []
+acceptance:
+  methods: [api, web_browser]
+adapters:
+  agent_tools: [antigravity, codex, cursor]
+  optional_tech_adapters: []

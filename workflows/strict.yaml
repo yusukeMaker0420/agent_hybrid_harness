@@ -1,0 +1,49 @@
+# === STRICT ワークフロー（認証・権限・DB・移行・外部連携・大規模変更） ===
+id: strict
+name: STRICT Workflow
+description: 認証・権限・DB・データ移行・外部連携・重要業務ルール・大規模変更向けの厳格ワークフロー。
+max_repair_cycles: 3
+require_independent_reviewer: true
+require_second_reviewer_or_extra_audit: true
+require_red_before_green: true
+
+stages:
+  - id: request_and_spec
+    specship_phase: recon
+    role: spec-agent
+    skills: [development-router, spec-review]
+    description: "既存仕様・契約・権限・境界条件を網羅調査し、チェック仕様・データ/API契約・異常系・トランザクション要件を策定する。"
+  - id: impact_compatibility_and_plan
+    specship_phase: plan
+    role: planner
+    skills: [impact-analysis, change-approval-batch]
+    gate_command: "guarded-harness phase-gate --phase plan --change-id <id>"
+    description: "横断経路・既存データ互換性・破壊的移行有無・ロールバック手順・結合/契約テスト案を含む詳細計画を作成する。"
+  - id: batch_approval
+    specship_phase: approval
+    role: orchestrator
+    skills: [change-approval-batch, protected-change-validation]
+    gate_command: "guarded-harness phase-gate --phase approval --change-id <id>"
+    description: "仕様・契約・テスト・画像・リスク・ロールバック方針を一括提示し、人間の明示承認を得て承認範囲を固定する。"
+  - id: test_red
+    specship_phase: build
+    role: test-agent
+    skills: [spec-test-generation, test-quality-audit]
+    description: "単体・契約・結合（実DB保存/更新/異常系）・回帰テストを実装し RED を確認する。"
+  - id: implement_green
+    specship_phase: build
+    role: developer
+    skills: [feature-development, bugfix]
+    description: "段階ごとに回帰テスト GREEN を維持しながら実装する。"
+  - id: dual_independent_review_and_acceptance
+    specship_phase: validate
+    role: reviewer
+    skills: [adversarial-review, acceptance-testing, test-quality-audit, protected-change-validation]
+    gate_command: "guarded-harness phase-gate --phase validate --change-id <id>"
+    description: "独立レビュー・データ整合性検証・ロールバック確認・Acceptance Agent による実操作/探索的検収を実施する。"
+  - id: rollback_and_quality_gate
+    specship_phase: ship
+    role: documentation-agent
+    skills: [documentation-generation, diff-explain, spec-traceability]
+    gate_command: "guarded-harness validate --strict --change-id <id>"
+    description: "トレーサビリティ検証・承認済み仕様/資料/ポータル更新・review-diff 生成・品質ゲート全通過後に完了する。"

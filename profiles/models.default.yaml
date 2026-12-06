@@ -1,0 +1,93 @@
+# === AI モデル設定の一元管理（公開既定値） ===
+# 公開リポジトリには個人のアカウント情報、APIキー、未確認のモデルIDを含めない。
+# 既定では利用中の AI ツールの標準モデル（tool_default）で全機能を利用できる。
+# 個人固有のモデル割り当ては `.harness/models.local.yaml`（.gitignore 対象）で上書きする。
+
+schema_version: 1
+default_tool: generic
+
+fallback_policy:
+  when_unset: tool_default
+  order:
+    - role_override
+    - tier_mapping
+    - tool_default
+
+tools:
+  antigravity:
+    verification_status: verified_subagent_enum
+    tier_mapping:
+      high: pro
+      default: inherit
+      medium: flash
+      light: flash_lite
+    notes: "Antigravity の invoke_subagent Model 指定（pro / inherit / flash / flash_lite）を使用。IDE 本体セッションは利用者設定に従う。"
+
+  codex:
+    verification_status: tool_default_only
+    tier_mapping:
+      high: tool_default
+      default: tool_default
+      medium: tool_default
+      light: tool_default
+    notes: "環境ごとに利用可能なモデル一覧が異なるため固定のモデルIDは初期設定に含めない。必要に応じて models.local.yaml で上書きする。"
+
+  cursor:
+    verification_status: ide_managed
+    tier_mapping:
+      high: tool_default
+      default: tool_default
+      medium: tool_default
+      light: tool_default
+    notes: "Cursor IDE 側の利用者選択モデルに従う。"
+
+  generic:
+    verification_status: tool_default_only
+    tier_mapping:
+      high: tool_default
+      default: tool_default
+      medium: tool_default
+      light: tool_default
+    notes: "任意の AI コーディングエージェント向け標準フォールバック。"
+
+roles:
+  orchestrator:
+    tier: high
+    fallback_tier: default
+    purpose: "依頼分類、ルート選択、一括承認要求集約、進行管理、完了判定"
+  spec-agent:
+    tier: high
+    fallback_tier: default
+    purpose: "仕様確認、チェック仕様・受け入れ条件・関連仕様調査"
+  planner:
+    tier: high
+    fallback_tier: default
+    purpose: "影響範囲調査、設計、実装順序・リスク・ロールバック計画"
+  test-agent:
+    tier: default
+    fallback_tier: default
+    purpose: "仕様に基づくテスト設計、既存テスト目的確認、承認済みテスト実装"
+  developer:
+    tier: default
+    fallback_tier: default
+    purpose: "承認済み仕様とテストに基づく最小実装、デバッグ、リファクタリング"
+  reviewer:
+    tier: high
+    fallback_tier: default
+    purpose: "実装者と独立した視点での仕様・テスト・承認範囲検証"
+  acceptance-agent:
+    tier: high
+    fallback_tier: default
+    purpose: "エンドユーザー視点での実操作・探索的テスト・検収証拠取得"
+  documentation-agent:
+    tier: medium
+    fallback_tier: default
+    purpose: "承認済み仕様の反映、図表・関連資料・仕様ポータル更新"
+  recovery-agent:
+    tier: high
+    fallback_tier: default
+    purpose: "既存システムの根拠付き仕様復元、旧新比較、移植漏れ調査"
+  lightweight-helper:
+    tier: light
+    fallback_tier: default
+    purpose: "ファイル一覧化、整形補助、軽量チェック"
