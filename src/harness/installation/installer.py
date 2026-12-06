@@ -138,6 +138,7 @@ def _collect_bundled_assets() -> dict[str, Path]:
         (pkg_root / "profiles" / "context-routing.default.yaml", ".harness/config/context-routing.yaml"),
         (pkg_root / "integrations" / "external-sources.yaml", ".harness/config/external-sources.yaml"),
         (pkg_root / "installers" / "pre-commit.sh", ".githooks/pre-commit"),
+        (pkg_root / "installers" / "project-ci.yml", ".github/workflows/guarded-harness-gate.yml"),
     ]
     for src, dst in single_pairs:
         if src.is_file():
@@ -345,7 +346,7 @@ def update_project(
         elif sha256_file(dst) != sha256_file(src):
             report.updated_files.append(rel)
             pending_changes.append((rel, src))
-            if rel.startswith((".harness/rules/", ".githooks/", ".harness/config/")):
+            if rel.startswith((".harness/rules/", ".githooks/", ".harness/config/", ".github/workflows/")):
                 guard_changes.append(rel)
 
     if guard_changes and not approve_guard_update and not dry_run:
@@ -498,6 +499,8 @@ def uninstall_project(
         ".agents/rules",
         ".agents",
         ".githooks",
+        ".github/workflows",
+        ".github",
     ):
         d = root / rel_dir
         if d.is_dir():

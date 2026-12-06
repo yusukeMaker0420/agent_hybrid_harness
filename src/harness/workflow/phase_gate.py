@@ -16,7 +16,11 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from harness.approval.guard import check_protected_changes, verify_approval_record_integrity
+from harness.approval.guard import (
+    check_protected_changes,
+    classify_protected_path,
+    verify_approval_record_integrity,
+)
 from harness.approval.manager import approval_file_path, validate_change_id
 from harness.core.config import load_project_profile
 from harness.core.git_ops import get_head_commit, is_git_repo
@@ -27,6 +31,7 @@ from harness.core.models import (
     ValidationVerdict,
 )
 from harness.core.paths import ensure_within_repo, normalize_rel_path
+from harness.validation.quality_gate import compute_workspace_fingerprint
 
 
 @dataclass
@@ -130,7 +135,15 @@ def evaluate_phase_gate(
             errors.append(f"承認記録の形式が不正です: {exc}")
 
     if is_git_repo(repo_root):
-        guard_res = check_protected_changes(repo_root, change_id=change_id)
+        base_for_guard: str | None = None
+        if sfile.is_file():
+            try:
+                base_for_guard = PhaseGateState.model_validate(
+                    json.loads(sfile.read_text(encoding="utf-8"))
+                ).base_commit
+            except Exception:  # noqa: BLE001
+                base_for_guard = None
+        guard_res = check_protected_changes(repo_root, change_id=change_id, base_ref=base_for_guard)
         if not guard_res.ok:
             errors.extend(guard_res.errors)
 
@@ -216,5 +229,50 @@ def evaluate_phase_gate(
         errors.append(f"未解決のブロッキング指摘が {len(verdict.blocking_issues)} 件残っています。")
     if not verdict.evidence_paths:
         errors.append("独立レビュー判定に証跡パス（evidence_paths）が添付されていません。")
+
+    # テスト変更時の意味上レビュー確認、および仕様同期要レビュー候補の明示判定を必須化
+    if is_git_repo(repo_root):
+        guard_for_tests = check_protected_changes(repo_root, change_id=change_id, base_ref=state.base_commit)
+        changed_tests = [
+            p for p in guard_for_tests.protected_changes if classify_protected_path(p, profile) == "test"
+        ]
+        if changed_tests and verdict.test_semantics_reviewed is not True:
+            errors.append(
+                "テスト変更が含まれていますが、独立レビューのテスト条件・期待結果の意味確認"
+                "（ValidationVerdict.test_semantics_reviewed=true）が完了していません。"
+            )
+
+    artifacts_root = repo_root / normalize_rel_path(profile.paths.artifacts_dir)
+    latest_ptr = artifacts_root / "validations" / "latest.json"
+    sync_ptr = artifacts_root / "reports" / "spec-sync-latest.json"
+    if latest_ptr.is_file():
+        try:
+            latest_meta = json.loads(latest_ptr.read_text(encoding="utf-8"))
+            val_report = json.loads((repo_root / latest_meta["report_path"]).read_text(encoding="utf-8"))
+            if val_report.get("workspace_fingerprint") != compute_workspace_fingerprint(repo_root):
+                errors.append("STALE_VALIDATION_RESULT: 品質ゲート実行後にファイルが変更されているため再検証が必要です。")
+            run_sync = (repo_root / latest_meta["report_path"]).parent / "spec-sync.json"
+            if run_sync.is_file():
+                sync_ptr = run_sync
+        except Exception:  # noqa: BLE001
+            pass
+
+    if sync_ptr.is_file():
+        try:
+            sync_data = json.loads(sync_ptr.read_text(encoding="utf-8"))
+            if not sync_data.get("ok", True):
+                errors.append("SpecSyncGuard が失敗状態です（未定義CHK/API、DB保存漏れ、または画面仕様矛盾を解消してください）。")
+            if sync_data.get("review_candidates"):
+                if verdict.spec_sync_decision is None:
+                    errors.append(
+                        "実装・UI変更に対する仕様同期要レビュー候補が存在するため、"
+                        "ValidationVerdict.spec_sync_decision（updated / no_spec_change_justified）が必須です。"
+                    )
+                elif verdict.spec_sync_decision == "no_spec_change_justified" and not verdict.spec_sync_note.strip():
+                    errors.append(
+                        "spec_sync_decision='no_spec_change_justified' の場合は spec_sync_note に根拠の記載が必要です。"
+                    )
+        except Exception:  # noqa: BLE001
+            pass
 
     return PhaseGateResult(ok=len(errors) == 0, phase=phase, errors=errors, warnings=warnings)

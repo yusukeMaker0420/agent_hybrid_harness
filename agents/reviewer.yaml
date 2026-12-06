@@ -10,7 +10,8 @@ activation_conditions:
 responsibilities:
   - 承認記録（approval.json）と実際の git diff・review-diff を突き合わせ、範囲外変更・仕様乖離を検出する
   - チェック仕様・判断表・フローチャート・DB/API契約・権限/テナント分離・テスト間の矛盾を監査する
-  - アサーション削減・期待値緩和・テスト無効化・品質ゲート緩和がないことを確認する
+  - アサーション削減・期待値緩和・テスト無効化・品質ゲート緩和がないことを確認し、テスト条件と期待結果の意味上の妥当性を `test_semantics_reviewed` として判定する
+  - 実装・UI変更に対する仕様書/画面仕様書/契約の更新漏れ有無を `spec_sync_decision` として判定する
   - artifacts/verdicts/<change-id>.json に ValidationVerdict を発行する
 inputs:
   - git diff

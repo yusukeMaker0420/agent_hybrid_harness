@@ -56,6 +56,7 @@ def test_init_idempotency_backup_sync_and_integrity(tmp_path: Path) -> None:
     assert rep1.backup_dir is not None
     assert (proj / "harness.yaml").is_file()
     assert (proj / ".cursor" / "rules" / "00-guarded-harness.mdc").is_file()
+    assert (proj / ".github" / "workflows" / "guarded-harness-gate.yml").is_file()
 
     agents_text = (proj / "AGENTS.md").read_text(encoding="utf-8")
     assert "Keep our team style." in agents_text
@@ -124,3 +125,4 @@ def test_uninstall_removes_only_harness_and_protects_project(tmp_path: Path) -> 
     # ハーネス管理ファイルは撤去されている
     assert not (proj / ".harness" / "install-manifest.json").exists()
     assert not (proj / ".cursor" / "skills").exists()
+    assert not (proj / ".github" / "workflows" / "guarded-harness-gate.yml").exists()

@@ -58,6 +58,7 @@ only-include = [
     "agents",
     "integrations/external-sources.yaml",
     "installers/pre-commit.sh",
+    "installers/project-ci.yml",
     "profiles/context-routing.default.yaml",
     "profiles/models.default.yaml",
     "rules",

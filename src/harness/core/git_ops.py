@@ -66,6 +66,29 @@ def resolve_tree(repo_root: Path, ref: str) -> str:
     return proc.stdout.strip()
 
 
+def read_file_at_ref(repo_root: Path, ref: str, rel_path: str) -> str | None:
+    """指定 Git 参照時点のファイル内容を安全に読み出す（存在しない場合は None）。
+
+    Why:
+        作業ツリーの `harness.yaml` やテスト/仕様ファイルを直接書き換えてガードを回避する
+        攻撃・改変を検出するため、信頼された基準コミット/ブランチ側の内容を取得できるようにする。
+    """
+    tree_sha = resolve_tree(repo_root, ref)
+    norm_path = normalize_rel_path(rel_path)
+    proc = run_git(repo_root, ["show", f"{tree_sha}:{norm_path}"])
+    if proc.returncode != 0:
+        return None
+    return proc.stdout
+
+
+def is_ancestor(repo_root: Path, ancestor_ref: str, descendant_ref: str) -> bool:
+    """`ancestor_ref` が `descendant_ref` の祖先コミットであるか判定する。"""
+    anc_sha = resolve_commit(repo_root, ancestor_ref)
+    desc_sha = resolve_commit(repo_root, descendant_ref)
+    proc = run_git(repo_root, ["merge-base", "--is-ancestor", anc_sha, desc_sha])
+    return proc.returncode == 0
+
+
 def list_working_dirty_paths(repo_root: Path) -> list[str]:
     """作業ツリーおよびインデックスの未コミット変更（未追跡含む）の相対パス一覧を返す。"""
     proc = run_git(repo_root, ["status", "--porcelain"])

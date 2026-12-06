@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -240,6 +242,7 @@ def record_approval(
     approval_note: str = "",
     approved_at: str | None = None,
     partial_paths: list[str] | None = None,
+    signer: str | None = None,
 ) -> tuple[ApprovalRecord, Path]:
     """人間の明示的な一括承認（または部分承認）を記録し、承認範囲とハッシュを固定する。
 
@@ -290,6 +293,11 @@ def record_approval(
     record.approval_source = approval_source
     record.approved_at = timestamp
     record.approval_note = approval_note.strip()
+    if signer is not None:
+        record.signer = signer.strip() or None
+    # ローカル記録のみでは内容整合性ハッシュの固定に留まり、人間承認の暗号的証明にはならない
+    record.authenticity_level = "unverified_local_claim"
+    record.authenticity_note = "content_hash_only_not_human_identity_proof"
     record.approved_paths = approved_list
     record.rejected_paths = rejected_list
     record.scope_hash = compute_scope_hash(record)
@@ -324,6 +332,7 @@ def record_additional_approval(
     added_extra_paths: list[str] | None = None,
     approval_source: Literal["human_chat_explicit", "human_cli", "human_pr_review"] = "human_cli",
     approval_note: str = "",
+    signer: str | None = None,
 ) -> tuple[ApprovalRecord, Path]:
     """実装中に判明した追加影響範囲について、既存承認を壊さず追加承認を記録する。"""
     profile = load_project_profile(repo_root)
@@ -370,6 +379,9 @@ def record_additional_approval(
     record.approval_source = approval_source
     record.approved_at = timestamp
     record.approval_note = approval_note.strip()
+    record.signer = signer.strip() if signer else None
+    record.authenticity_level = "unverified_local_claim"
+    record.authenticity_note = "content_hash_only_not_human_identity_proof"
     record.proposal_hash = compute_proposal_hash(record)
     record.revisions.append(
         ApprovalRevision(
@@ -388,3 +400,66 @@ def record_additional_approval(
 
     path.write_text(record.model_dump_json(indent=2) + "\n", encoding="utf-8", newline="\n")
     return record, path
+
+
+# === OpenSSH 署名による承認真正性検証 ===
+
+
+def verify_approval_signature(
+    approval_path: Path,
+    record: ApprovalRecord | None = None,
+) -> tuple[bool, str, str | None]:
+    """信頼環境で設定された OpenSSH allowed_signers を用いて approval.json の署名を検証する。
+
+    Why:
+        同一 OS ユーザー権限下のローカル環境では SHA-256 内容ハッシュを AI が再計算し得るため、
+        エージェント書き込み不可領域の公開鍵台帳 (`GUARDED_HARNESS_TRUST_DIR/approval.allowed_signers`)
+        と `approval.json.sig` を用いて、内容整合性とは独立に人間承認の真正性を検証する。
+    """
+    trust_dir = os.environ.get("GUARDED_HARNESS_TRUST_DIR")
+    if not trust_dir:
+        return False, "GUARDED_HARNESS_TRUST_DIR が未設定です。", None
+
+    signers = Path(trust_dir).resolve() / "approval.allowed_signers"
+    if not signers.is_file():
+        return False, "approval.allowed_signers が存在しません。", None
+
+    sig_file = approval_path.with_name(f"{approval_path.name}.sig")
+    if not sig_file.is_file():
+        return False, f"署名ファイルが存在しません: {sig_file.name}", None
+
+    if record is None:
+        record = ApprovalRecord.model_validate(json.loads(approval_path.read_text(encoding="utf-8")))
+
+    signer = (record.signer or record.approver or "").strip()
+    if not re.fullmatch(r"[\w.@-]+", signer):
+        return False, f"OpenSSH 署名検証に使える署名者識別子ではありません: {signer!r}", None
+
+    try:
+        proc = subprocess.run(
+            [
+                "ssh-keygen",
+                "-Y",
+                "verify",
+                "-f",
+                str(signers),
+                "-I",
+                signer,
+                "-n",
+                "guarded-harness-approval",
+                "-s",
+                str(sig_file),
+            ],
+            capture_output=True,
+            input=approval_path.read_bytes(),
+            timeout=10,
+            shell=False,
+        )
+    except OSError as exc:
+        return False, f"ssh-keygen を実行できません: {exc}", None
+
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", errors="replace").strip()
+        return False, f"OpenSSH 署名検証に失敗しました: {detail or 'signature mismatch'}", None
+
+    return True, f"ssh_signature_verified:{signer}", signer

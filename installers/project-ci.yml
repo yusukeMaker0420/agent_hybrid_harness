@@ -1,0 +1,82 @@
+# === 導入先プロジェクト向け Guarded AI Dev Harness 品質ゲート CI ===
+# このワークフローは `guarded-harness init` により導入先リポジトリへ
+# `.github/workflows/guarded-harness-gate.yml` として配置されます（ハーネス自身の CI とは別です）。
+#
+# 最終信頼境界として、リポジトリ設定で以下を有効化することを推奨します:
+# - Protected Branches（main / master への直接 push 禁止）
+# - Required status checks に `Guarded Harness Quality Gate` を指定
+# - CODEOWNERS + Require pull request approvals from Code Owners
+# - 対象プロジェクト側のランタイム（Node.js / Go / .NET 等）およびテスト依存の導入ステップを
+#   必要に応じてこのワークフローへ追加してください（未公開版ハーネスを使う場合は vars.GUARDED_HARNESS_PACKAGE_SPEC を設定）
+# - 承認真正性を CI で強制する場合は GUARDED_HARNESS_TRUST_DIR（OpenSSH）または
+#   GitHub API 等で取得した人間 PR 承認者名（`--require-authentic-approval --pr-approved-by`）を連携してください
+
+name: Guarded Harness Quality Gate
+
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install guarded-ai-dev-harness
+        run: |
+          python -m pip install --upgrade pip
+          if [ -n "${{ vars.GUARDED_HARNESS_PACKAGE_SPEC }}" ]; then
+            python -m pip install "${{ vars.GUARDED_HARNESS_PACKAGE_SPEC }}"
+          else
+            python -m pip install "guarded-ai-dev-harness[full]"
+          fi
+
+      - name: Resolve trusted base ref
+        id: base
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "ref=origin/${{ github.base_ref }}" >> "$GITHUB_OUTPUT"
+          elif git rev-parse --verify "${{ github.event.before }}^{commit}" >/dev/null 2>&1; then
+            echo "ref=${{ github.event.before }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=HEAD^" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check AI tool sync and SHA-256 integrity manifest
+        run: guarded-harness sync --check
+
+      - name: Verify approval guard against trusted base branch
+        shell: bash
+        run: |
+          BASE_REF="${{ steps.base.outputs.ref }}"
+          if git rev-parse --verify "${BASE_REF}^{tree}" >/dev/null 2>&1; then
+            guarded-harness approval check --base "$BASE_REF" --head HEAD --ci
+          else
+            guarded-harness approval check --ci
+          fi
+
+      - name: Run strict mechanical quality gates
+        shell: bash
+        run: |
+          BASE_REF="${{ steps.base.outputs.ref }}"
+          if git rev-parse --verify "${BASE_REF}^{tree}" >/dev/null 2>&1; then
+            guarded-harness validate --strict --base "$BASE_REF" --head HEAD --ci
+          else
+            guarded-harness validate --strict --ci
+          fi

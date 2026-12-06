@@ -41,9 +41,10 @@ from harness.core.models import GateResult, GateStatus
 from harness.core.paths import normalize_rel_path, sha256_file
 from harness.guards.integrity import verify_integrity_manifest
 from harness.validation.contract_validator import run_contract_checks
+from harness.validation.spec_sync import check_spec_sync
 from harness.validation.spec_validator import check_specs
 from harness.validation.traceability import compute_traceability
-from harness.validation.visual_validator import evaluate_visual_applicability
+from harness.validation.visual_validator import run_visual_verification
 
 
 @dataclass
@@ -145,6 +146,11 @@ def run_quality_gates(
     strict: bool = True,
     change_id: str | None = None,
     run_tests: bool = True,
+    base_ref: str | None = None,
+    head_ref: str | None = None,
+    ci_mode: bool = False,
+    require_authentic_approval: bool = False,
+    pr_approved_by: str | None = None,
 ) -> QualityGateRunSummary:
     """プロファイルに従い全品質ゲートを実行し、証跡付きレポートを保存する。"""
     profile = load_project_profile(repo_root)
@@ -218,14 +224,29 @@ def run_quality_gates(
 
     # 3. 承認ガード検証（Git 管理下）
     if is_git_repo(repo_root):
-        guard_res = check_protected_changes(repo_root, change_id=change_id)
+        guard_res = check_protected_changes(
+            repo_root,
+            change_id=change_id,
+            base_ref=base_ref,
+            head_ref=head_ref,
+            ci_mode=ci_mode,
+            require_authentic_approval=require_authentic_approval,
+            pr_approved_by=pr_approved_by,
+        )
+        detail_msg = (
+            "; ".join(guard_res.errors)
+            if guard_res.errors
+            else f"保護対象差分 {len(guard_res.protected_changes)} 件検証済み (authenticity={guard_res.authenticity_status})"
+        )
+        if guard_res.warnings and not guard_res.errors:
+            detail_msg += f" | WARN: {'; '.join(guard_res.warnings)}"
         add_gate(
             "ApprovalGuard",
             change_id or "working-tree",
             "PASS" if guard_res.ok else "FAIL",
-            "; ".join(guard_res.errors) if guard_res.errors else f"保護対象差分 {len(guard_res.protected_changes)} 件検証済み",
+            detail_msg,
         )
-        changed_map, _ = collect_changed_entries(repo_root)
+        changed_map, _ = collect_changed_entries(repo_root, base_commit=base_ref, head_ref=head_ref)
         changed_paths = sorted(changed_map.keys())
     else:
         add_gate("ApprovalGuard", "working-tree", "NOT_APPLICABLE", "Git リポジトリ外のためスキップ")
@@ -308,12 +329,40 @@ def run_quality_gates(
     for target_name, status_val, msg, ev_list in run_contract_checks(repo_root, changed_paths):
         add_gate("DataContractGuard", target_name, status_val, msg, ev_list)
 
-    # 9. スクリーンショット適用判定（UI なしプロジェクトは自動 NOT_APPLICABLE）
-    vis_app = evaluate_visual_applicability(repo_root)
-    if vis_app is not None:
-        add_gate("ScreenshotGuard", vis_app.case_id, vis_app.status, vis_app.message)
+    # 9. 仕様・画面・DB永続化と実装の同期漏れ検査
+    spec_sync_rep = check_spec_sync(repo_root, base_ref=base_ref, head_ref=head_ref)
+    spec_sync_json = run_dir / "spec-sync.json"
+    spec_sync_json.write_text(
+        json.dumps(spec_sync_rep.to_dict(), ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    latest_sync_ptr = artifacts_root / "reports" / "spec-sync-latest.json"
+    latest_sync_ptr.parent.mkdir(parents=True, exist_ok=True)
+    latest_sync_ptr.write_text(
+        json.dumps(spec_sync_rep.to_dict(), ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    if not spec_sync_rep.applicable:
+        add_gate("SpecSyncGuard", "impl-to-spec-sync", "NOT_APPLICABLE", "仕様・契約対象の変更なし", [spec_sync_json])
+    elif not spec_sync_rep.ok:
+        err_text = "; ".join(f"[{f.code}] {f.path}: {f.message}" for f in spec_sync_rep.hard_errors)
+        add_gate("SpecSyncGuard", "impl-to-spec-sync", "FAIL", err_text, [spec_sync_json])
     else:
-        add_gate("ScreenshotGuard", "ui-screenshots", "PASS", "UIプロジェクト対象（承認ガードおよび画像比較で管理）")
+        add_gate(
+            "SpecSyncGuard",
+            "impl-to-spec-sync",
+            "PASS",
+            f"実装 {len(spec_sync_rep.checked_impl_files)} 件検査済み（要レビュー候補: {len(spec_sync_rep.review_candidates)} 件）",
+            [spec_sync_json],
+        )
+
+    # 10. スクリーンショット撮影・比較・鮮度・承認整合性検証（UI なしプロジェクトは自動 NOT_APPLICABLE）
+    vis_res = run_visual_verification(
+        repo_root, run_capture=run_tests, change_id=change_id, strict=strict, base_ref=base_ref
+    )
+    add_gate("ScreenshotGuard", "ui-screenshots", vis_res.status, vis_res.message, vis_res.evidence_paths)
 
     # 10. 実行中のワークツリー安定性検証
     fingerprint_after = compute_workspace_fingerprint(repo_root)

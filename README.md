@@ -49,15 +49,16 @@ guarded-harness validate --strict --path /path/to/your-project
 - 5 ルート開発ルーター（`route`）: 自然言語の依頼から `FAST` / `STANDARD` / `STRICT` / `RECOVERY` / `REFACTOR` を自動選択します。どのルートでも事前承認と危険操作禁止は省略しません。
 - 仕様・テスト・スクリーンショットの一括承認と機械的ガード（`approval`）
   - 正式仕様、画面仕様、チェック仕様、DB/API 契約、テストコード、テストデータ、正式画像、品質ゲート、ガード設定を保護します。
-  - 一括承認、部分承認（`--partial-path`）、追加承認（`approve-add`）に対応し、AI・サブエージェントによる自己承認と承認後の改ざんを拒否します。
-  - Python、JS/TS、Go、C#、Java、PHP、Rust のテスト無効化（`skip`/`Ignore`）、弱いアサーション（`assert True` 等）、アサーション数の減少、品質ゲート設定の緩和（`true -> false`）を検出します。
+  - 一括承認、部分承認（`--partial-path`）、追加承認（`approve-add`）に対応し、AI・サブエージェント識別子の自己承認、承認後の改ざん、基準ブランチからの `harness.yaml` 無効化や保護パス縮小を拒否します。
+  - 承認内容の整合性ハッシュ検証（`unverified_local_claim`）と、OpenSSH 署名（`GUARDED_HARNESS_TRUST_DIR`）または信頼された CI 上の人間 PR 承認（`--ci --pr-approved-by`）による真正性証明を区別します。
+  - 同一仕様ファイル内の `CHK-XXX`/`SPEC-XXX`/`preserved_specs` 単位の変更範囲と、同一テストファイル内のテスト関数変更・削除（Python/JS/TS/Go/C#）を検出し、Python、JS/TS、Go、C#、Java、PHP、Rust のテスト無効化（`skip`/`Ignore`）、弱いアサーション（`assert True` 等）、コメントアウト、同件数での厳格アサーション緩和、アサーション数の減少、品質ゲート設定の緩和（`true -> false`）を検出します。
 - AWS SpecShip / Reverse Spec Flow 統合
-  - `RECON` / `PLAN` / `APPROVAL` / `BUILD` / `VALIDATE` / `RECOVER` / `SHIP` / `RESUME` の 8 工程ゲート、独立レビュー（自己承認・`SKIPPED` 禁止）、同一問題および全体の修復上限、SHA-256 整合性マニフェスト（空マニフェスト不合格）を実装しています。
+  - `RECON` / `PLAN` / `APPROVAL` / `BUILD` / `VALIDATE` / `RECOVER` / `SHIP` / `RESUME` の 8 工程ゲート、独立レビュー（自己承認・`SKIPPED` 禁止、テスト意味確認および仕様同期判定の記録）、同一問題および全体の修復上限、SHA-256 整合性マニフェスト（空マニフェスト不合格）を実装しています。
   - 多言語コードグラフ生成（`code-graph`）、次期 `SPEC-XXX` 採番、旧新システムの独立比較差分分類に対応します。
-- DB/API 契約検証と画像差分比較
-  - OpenAPI / JSON Schema と SQLite テーブルの項目マッピング検証および破壊的 SQL マイグレーション検出を行います。DB・API を持たないプロジェクトでは自動的に `NOT_APPLICABLE` となります。
-  - 正式画像と撮影候補画像の RGBA ピクセル比較・差分画像生成を行います。`project.has_ui: false` のプロジェクトでは自動的に `NOT_APPLICABLE` となります。
-- 安全な導入・更新・撤去: ドライラン、既存設定バックアップ、冪等な再導入、固有設定・個人モデル設定・正式仕様・テストを保護した更新と失敗時ロールバック、ハーネス追加ファイルのみの安全撤去を備えています。
+- DB/API 契約検証・仕様同期検査・画像差分比較
+  - OpenAPI / JSON Schema と SQLite テーブルの項目マッピング検証、破壊的 SQL マイグレーション検出、および DB `INSERT` の契約定義カラム欠落・未定義 `CHK-XXX`/API・画面仕様矛盾を検出する `SpecSyncGuard` を実行します。DB・API を持たないプロジェクトでは自動的に `NOT_APPLICABLE` となります。
+  - `project.has_ui: true` のプロジェクトでは `commands.screenshot_capture` の実行、正式画像と撮影候補画像の RGBA ピクセル比較、UI ソース指紋による鮮度検査、検収後の正式画像昇格（`visual verify` / `visual promote`）を行います。未実行のまま `PASS` にはしません。`project.has_ui: false` のプロジェクトでは自動的に `NOT_APPLICABLE` となります。
+- 安全な導入・更新・撤去と導入先 CI 配置: ドライラン、既存設定バックアップ、冪等な再導入、導入先プロジェクト向け品質ゲート CI（`.github/workflows/guarded-harness-gate.yml`）の配置、固有設定・個人モデル設定・正式仕様・テストを保護した更新と失敗時ロールバック、ハーネス追加ファイルのみの安全撤去を備えています。
 
 ---
 
@@ -79,6 +80,20 @@ guarded-harness validate --strict --path /path/to/your-project
   1. `examples/cli-calculator-py/`: UI・DB なしの Python CLI / ライブラリ（pytest + JUnit XML + MkDocs ポータル）。
   2. `examples/task-api-web-node/`: UI・REST API・SQLite を持つ Node.js Web アプリ（OpenAPI と SQLite の契約検証 + PNG 画像比較 + 画面仕様からのチェック ID 自動集約 + MkDocs ポータル）。
 - オプション技術アダプター: `src/harness/adapters/unity/` にゲーム固有情報を除去した Unity 用オプションアダプターを分離収録しています（本リポジトリ内では実 Unity Editor 起動テストは未実施です）。
+
+---
+
+## 機能実装・強制力ステータス（事実ベース）
+
+| 機能・保護対象 | 区分 | 根拠・境界の説明 |
+|---|---|---|
+| 未承認変更、仕様・テストのファイル単位および `CHK-XXX`/テスト関数単位の範囲外変更、テスト skip・アサーション削減・意味緩和、`harness.yaml` ガード無効化・保護パス縮小の検出 | **実装済み（機械強制）** | `approval check` および `validate --strict` が基準コミット/ブランチとの実差分から検査します。 |
+| 承認内容ハッシュ整合性と人間承認の真正性の区別 | **部分対応（信頼境界あり）** | ローカルの SHA-256 ハッシュは内容整合性（`unverified_local_claim`）のみを検証します。本人性の証明には `GUARDED_HARNESS_TRUST_DIR` による OpenSSH 署名検証、または信頼された CI 上の人間 PR 承認（`--ci --require-authentic-approval --pr-approved-by`）が必要です。 |
+| スクリーンショット撮影・RGBA 差分比較・UI ソース指紋紐付け・昇格管理 | **実装済み（機械強制）** | `has_ui: true` で画像比較が未実行・古い結果・更新漏れの場合は `NOT_RUN` または `FAIL` になり、`PASS` にはなりません。 |
+| DB `INSERT` カラム保存漏れ・未定義 `CHK-XXX`/API・画面要素/制約矛盾の検出 | **実装済み（機械強制）** | `SpecSyncGuard` と `DataContractGuard` が `contracts/data-mapping.yaml`、OpenAPI、`docs/screens/scr-*.md` と実装を照合します。 |
+| 条件分岐・業務ロジック全般と自然言語仕様書との意味的な同期確認、テスト期待値の妥当性レビュー | **AIへの指示依存（ガード補助あり）** | `SpecSyncGuard` が要レビュー候補を抽出し、`phase-gate` が独立レビュアーの判定フィールド（`spec_sync_decision`、`test_semantics_reviewed`）を必須化しますが、意味的な正しさの判断自体は独立 AI レビュアーおよび人間 PR レビューに依存します。 |
+| 同一 OS ユーザー権限下のローカル AI による `--no-verify` 回避や任意人名での `approval approve` 実行の防止 | **部分対応（OS 境界）** | ローカルリポジトリ内ファイルだけでは防げません。導入先 CI（`.github/workflows/guarded-harness-gate.yml`）+ 保護ブランチ + CODEOWNERS + 人間による PR 承認（またはエージェント書き込み不可の OpenSSH 署名鍵）で強制します。 |
+| macOS / Linux / WSL / 実 Unity Editor 上での動作 | **未検証** | 本リポジトリで実実行を確認した環境は Windows 11（Python 3.12 / Node.js 24 / Git）のみです。POSIX 用スクリプトと Linux 用 CI 定義を同梱していますが、ローカルでの実実行は未実施です。 |
 
 ---
 
@@ -168,8 +183,9 @@ guarded-harness uninstall
 | `uninstall [--dry-run]` | ハーネス追加ファイルの安全撤去と元 `AGENTS.md` の保護 |
 | `route --prompt "..."` | 5 ルート判定と段階的読み込みファイル選択 |
 | `status [--change-id ...]` | 開発状態・承認ガード・モデル割り当て・再開状態の確認 |
-| `approval attribution\|snapshot\|approve\|approve-add\|check` | 変更者取得、提案スナップショット、一括/部分/追加承認、保護差分検査（`guard` 別名あり） |
-| `validate --strict` | 全品質ゲートの一括実行（違反時は非ゼロ終了） |
+| `approval attribution\|snapshot\|approve\|approve-add\|check` | 変更者取得、提案スナップショット、一括/部分/追加承認、保護差分検査（`guard` 別名、`--base`/`--head`/`--ci`/`--require-authentic-approval`/`--pr-approved-by` 対応） |
+| `visual verify\|promote` | スクリーンショット撮影・RGBA 差分比較・UI ソース指紋検証および検収済み正式画像の昇格 |
+| `validate --strict` | `SpecSyncGuard`・`ScreenshotGuard` を含む全品質ゲートの一括実行（`--base`/`--head`/`--ci` 対応、違反時は非ゼロ終了） |
 | `test` | `harness.yaml` のテストコマンド実行と結果厳格検証 |
 | `spec-check` | 仕様書 frontmatter・`path:line` 根拠・ID 一意性・表/Mermaid/OpenAPI/リンク検証 |
 | `trace [--strict]` | 多言語テスト品質監査と `SPEC-XXX`/`CHK-XXX` トレーサビリティ集計 |
@@ -188,8 +204,8 @@ guarded-harness uninstall
 
 - 本ハーネス自体はソースコード、仕様書、テスト、ログを独自の外部サービスへ送信しません。AI モデル提供元へのデータ送信は利用中の AI ツールの設定・契約に依存します。
 - ローカル環境では AI エージェントと開発者が同じ OS ユーザー権限で動作するため、ファイルベースのガードや Git フックだけでは改変や `--no-verify` による回避を完全には防げません。
-- 最終的な信頼境界として、**保護ブランチ + 必須 CI（`.github/workflows/ci.yml`） + CODEOWNERS + 人間による PR 承認**（および必要に応じて `GUARDED_HARNESS_TRUST_DIR` を使った OpenSSH 署名検証）を組み合わせて運用してください。
-- `git config --get user.name` は変更担当者の記録用であり、本人認証の暗号的証明ではありません。詳細は [SECURITY.md](SECURITY.md) を参照してください。
+- 最終的な信頼境界として、**保護ブランチ + 導入先向け必須 CI（`init` で配置する `.github/workflows/guarded-harness-gate.yml`。ハーネス自身の `.github/workflows/ci.yml` とは別） + CODEOWNERS + 人間による PR 承認**（および必要に応じて `GUARDED_HARNESS_TRUST_DIR` を使った OpenSSH 署名検証）を組み合わせて運用してください。
+- `approval.json` 内のハッシュ（`proposal_hash` / `scope_hash` / `approval_digest`）は内容と範囲の改変検出用であり、ローカル環境で AI が任意の人名を指定して `approval approve` を実行した場合、真正性区分は `unverified_local_claim` に留まります。`git config --get user.name` も変更担当者の記録用であり、本人認証の暗号的証明ではありません。詳細は [SECURITY.md](SECURITY.md) を参照してください。
 
 ---
 

@@ -71,6 +71,7 @@ def test_node_web_api_sqlite_sample_end_to_end(tmp_path: Path) -> None:
     assert gate_map["TraceabilityGuard"] == "PASS"
     assert gate_map["DataContractGuard"] == "PASS"
     assert gate_map["ScreenshotGuard"] == "PASS"
+    assert (sample / "artifacts" / "screenshots" / "visual-report.json").is_file()
 
     portal_ok, msg = build_portal(sample, strict=True, run_mkdocs=True)
     assert portal_ok, msg

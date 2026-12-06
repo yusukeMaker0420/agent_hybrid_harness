@@ -65,6 +65,10 @@ from harness.validation.quality_gate import run_quality_gates
 from harness.validation.reverse_spec import build_code_graph, next_spec_id
 from harness.validation.spec_validator import check_specs
 from harness.validation.traceability import compute_traceability
+from harness.validation.visual_validator import (
+    promote_approved_screenshots,
+    run_visual_verification,
+)
 from harness.workflow.engine import (
     finish_workflow,
     inspect_resume_state,
@@ -80,11 +84,13 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 approval_app = typer.Typer(help="仕様・テスト・正式画像変更の一括承認管理と差分ガード検証")
+visual_app = typer.Typer(help="スクリーンショット自動撮影・比較検証・正式画像昇格")
 workflow_app = typer.Typer(help="変更ワークフローの開始・検証・完了判定")
 metrics_app = typer.Typer(help="実測性能・運用評価メトリクスの記録と一覧")
 
 app.add_typer(approval_app, name="approval")
 app.add_typer(approval_app, name="guard")  # 参照元 CLI との互換エイリアス
+app.add_typer(visual_app, name="visual")
 app.add_typer(workflow_app, name="workflow")
 app.add_typer(metrics_app, name="metrics")
 
@@ -407,6 +413,7 @@ def approval_approve(
     approver: str = typer.Option(..., "--approver", help="人間の承認者名（AI名不可）"),
     source: Literal["human_chat_explicit", "human_cli", "human_pr_review"] = typer.Option("human_cli", "--source"),
     note: str = typer.Option("", "--note", help="承認メモ"),
+    signer: str | None = typer.Option(None, "--signer", help="OpenSSH 署名検証に使う署名者識別子"),
     partial_path: list[str] | None = typer.Option(None, "--partial-path", help="部分承認する場合の許可パス"),
     path: Path | None = typer.Option(None, "--path", help="対象プロジェクトディレクトリ"),
 ) -> None:
@@ -420,6 +427,7 @@ def approval_approve(
             approval_source=source,
             approval_note=note,
             partial_paths=partial_path,
+            signer=signer,
         )
     except Exception as exc:  # noqa: BLE001
         console.print(f"[red]APPROVAL REJECTED:[/red] {exc}")
@@ -436,6 +444,7 @@ def approval_approve_add(
     approver: str = typer.Option(..., "--approver", help="人間の承認者名"),
     extra_path: list[str] = typer.Option(..., "--extra-path", help="追加許可する保護対象パス"),
     note: str = typer.Option("", "--note", help="追加承認理由"),
+    signer: str | None = typer.Option(None, "--signer", help="OpenSSH 署名検証に使う署名者識別子"),
     path: Path | None = typer.Option(None, "--path", help="対象プロジェクトディレクトリ"),
 ) -> None:
     """実装中に判明した追加影響範囲について追加承認を記録する。"""
@@ -447,6 +456,7 @@ def approval_approve_add(
             approver,
             added_extra_paths=extra_path,
             approval_note=note,
+            signer=signer,
         )
     except Exception as exc:  # noqa: BLE001
         console.print(f"[red]ADDITIONAL APPROVAL REJECTED:[/red] {exc}")
@@ -459,18 +469,34 @@ def approval_check(
     change_id: str | None = typer.Option(None, "--change-id", help="変更ID"),
     base: str | None = typer.Option(None, "--base", help="比較基準コミット"),
     head: str | None = typer.Option(None, "--head", help="比較先コミット"),
+    ci: bool = typer.Option(False, "--ci", help="CI 検証モードで実行する"),
+    require_authentic_approval: bool = typer.Option(
+        False, "--require-authentic-approval", help="OpenSSH 署名または CI PR 承認による真正性証明を必須化する"
+    ),
+    pr_approved_by: str | None = typer.Option(None, "--pr-approved-by", help="CI が取得した PR 承認者名"),
     path: Path | None = typer.Option(None, "--path", help="対象プロジェクトディレクトリ"),
 ) -> None:
     """Git 差分と承認記録を照合し、未承認・範囲外変更やテスト劣化を検出する。"""
     root = (path or find_project_root()).resolve()
-    res = check_protected_changes(root, change_id=change_id, base_ref=base, head_ref=head)
+    res = check_protected_changes(
+        root,
+        change_id=change_id,
+        base_ref=base,
+        head_ref=head,
+        ci_mode=ci,
+        require_authentic_approval=require_authentic_approval,
+        pr_approved_by=pr_approved_by,
+    )
+    for warn in res.warnings:
+        console.print(f"[yellow]WARN:[/yellow] {warn}")
     if not res.ok:
         console.print("[red]=== APPROVAL GUARD FAILED ===[/red]")
         for err in res.errors:
             console.print(f"  - {err}")
         raise typer.Exit(code=1)
     console.print(
-        f"[green]APPROVAL GUARD PASS:[/green] checked={len(res.checked_paths)}, protected_changes={len(res.protected_changes)}"
+        f"[green]APPROVAL GUARD PASS:[/green] checked={len(res.checked_paths)}, "
+        f"protected_changes={len(res.protected_changes)}, authenticity={res.authenticity_status}"
     )
 
 
@@ -482,11 +508,28 @@ def validate(
     strict: bool = typer.Option(True, "--strict/--no-strict", help="厳格モードで品質ゲートを実行する"),
     change_id: str | None = typer.Option(None, "--change-id", help="変更ID"),
     run_tests: bool = typer.Option(True, "--run-tests/--no-tests", help="設定済みテストコマンドを実行する"),
+    base: str | None = typer.Option(None, "--base", help="比較基準コミット/ブランチ"),
+    head: str | None = typer.Option(None, "--head", help="比較先コミット"),
+    ci: bool = typer.Option(False, "--ci", help="CI 検証モードで実行する"),
+    require_authentic_approval: bool = typer.Option(
+        False, "--require-authentic-approval", help="OpenSSH 署名または CI PR 承認を必須化する"
+    ),
+    pr_approved_by: str | None = typer.Option(None, "--pr-approved-by", help="CI が取得した PR 承認者名"),
     path: Path | None = typer.Option(None, "--path", help="対象プロジェクトディレクトリ"),
 ) -> None:
     """全品質ゲートを一括実行する。必須ゲート失敗時は非ゼロ終了コードを返す。"""
     root = (path or find_project_root()).resolve()
-    summary = run_quality_gates(root, strict=strict, change_id=change_id, run_tests=run_tests)
+    summary = run_quality_gates(
+        root,
+        strict=strict,
+        change_id=change_id,
+        run_tests=run_tests,
+        base_ref=base,
+        head_ref=head,
+        ci_mode=ci,
+        require_authentic_approval=require_authentic_approval,
+        pr_approved_by=pr_approved_by,
+    )
     table = Table(title=f"品質ゲート結果 (run_id={summary.run_id})")
     table.add_column("ガード", style="cyan")
     table.add_column("対象")
@@ -570,6 +613,45 @@ def code_graph(
     console.print(f"Code Graph 生成完了: {graph['totals']} -> recovery/code-graph.json")
     if show_next_id:
         console.print(f"Next Spec ID: {next_spec_id(root)}")
+
+
+# === スクリーンショット検証・昇格 ===
+
+
+@visual_app.command("verify")
+def visual_verify(
+    change_id: str | None = typer.Option(None, "--change-id", help="変更ID"),
+    capture: bool = typer.Option(True, "--capture/--no-capture", help="設定済み撮影コマンドを実行してから比較する"),
+    path: Path | None = typer.Option(None, "--path", help="対象プロジェクトディレクトリ"),
+) -> None:
+    """UI プロジェクトのスクリーンショット撮影・RGBA差分比較・ソース鮮度検証を実行する。"""
+    root = (path or find_project_root()).resolve()
+    res = run_visual_verification(root, run_capture=capture, change_id=change_id, strict=True)
+    color = {"PASS": "green", "NOT_APPLICABLE": "dim", "FAIL": "red", "BLOCKED": "red", "NOT_RUN": "yellow"}.get(
+        res.status, "white"
+    )
+    console.print(f"[{color}]Visual Verification [{res.status}]:[/{color}] {res.message}")
+    if res.status in ("FAIL", "BLOCKED", "NOT_RUN"):
+        raise typer.Exit(code=1)
+
+
+@visual_app.command("promote")
+def visual_promote(
+    change_id: str = typer.Option(..., "--change-id", help="変更ID"),
+    accepted_by: str = typer.Option(..., "--accepted-by", help="検収承認者名（AI名不可）"),
+    note: str = typer.Option("", "--note", help="検収メモ"),
+    path: Path | None = typer.Option(None, "--path", help="対象プロジェクトディレクトリ"),
+) -> None:
+    """承認済み・検収済みの撮影候補画像を正式画像へ昇格し再検証する。"""
+    root = (path or find_project_root()).resolve()
+    try:
+        out = promote_approved_screenshots(root, change_id=change_id, accepted_by=accepted_by, acceptance_note=note)
+    except Exception as exc:  # noqa: BLE001
+        console.print(f"[red]VISUAL PROMOTE REJECTED:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    for warn in out["screen_spec_warnings"]:
+        console.print(f"[yellow]WARN:[/yellow] {warn}")
+    console.print_json(data=out)
 
 
 # === 仕様ポータル・レポート・中断再開・ワークフロー ===

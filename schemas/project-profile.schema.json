@@ -114,7 +114,9 @@
         "forbid_self_approval": { "type": "boolean" },
         "forbidden_approver_names": { "type": "array", "items": { "type": "string" } },
         "require_git_user_name": { "type": "boolean" },
-        "require_spec_attribution_on_modify": { "type": "boolean" }
+        "require_spec_attribution_on_modify": { "type": "boolean" },
+        "require_signed_approval": { "type": "boolean" },
+        "require_authentic_approval_in_ci": { "type": "boolean" }
       }
     },
     "safety": {

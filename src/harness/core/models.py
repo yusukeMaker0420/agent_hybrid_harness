@@ -203,6 +203,8 @@ class ApprovalGuardPolicy(BaseModel):
     )
     require_git_user_name: bool = True
     require_spec_attribution_on_modify: bool = True
+    require_signed_approval: bool = False
+    require_authentic_approval_in_ci: bool = False
 
 
 class SafetyPolicy(BaseModel):
@@ -454,6 +456,8 @@ class ApprovalSpecChange(BaseModel):
     reason: str = ""
     impact_scope: str = ""
     preserved_specs: list[str] = Field(default_factory=list)
+    target_check_ids: list[str] = Field(default_factory=list)
+    target_sections: list[str] = Field(default_factory=list)
 
 
 class ApprovalTestChange(BaseModel):
@@ -534,6 +538,11 @@ class ApprovalRecord(BaseModel):
     approval_source: str | None = None
     approved_at: str | None = None
     approval_note: str = ""
+    signer: str | None = None
+    authenticity_level: Literal["unverified_local_claim", "ssh_signature_verified", "trusted_ci_verified"] = (
+        "unverified_local_claim"
+    )
+    authenticity_note: str = "content_hash_only_not_human_identity_proof"
     revisions: list[ApprovalRevision] = Field(default_factory=list)
     change_reason: str = ""
     affected_spec_ids: list[str] = Field(default_factory=list)
@@ -594,6 +603,10 @@ class ValidationVerdict(BaseModel):
     blocking_issues: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     summary: str = ""
+    test_semantics_reviewed: bool | None = None
+    test_semantics_note: str = ""
+    spec_sync_decision: Literal["updated", "no_spec_change_justified", "not_applicable"] | None = None
+    spec_sync_note: str = ""
 
     @field_validator("reviewer_id")
     @classmethod

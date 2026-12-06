@@ -23,6 +23,7 @@ commands:
   test_results_path: artifacts/test-results/node-tests.json
   build: []
   static_analysis: []
+  screenshot_capture: ["node", "scripts/capture-screenshots.mjs"]
 gates:
   fail_on_zero_tests: true
   fail_on_missing_test_results: true

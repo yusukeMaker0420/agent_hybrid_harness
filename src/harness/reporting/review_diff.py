@@ -19,6 +19,7 @@ from harness.core.config import load_project_profile
 from harness.core.git_ops import collect_changed_entries
 from harness.core.models import ApprovalRecord
 from harness.core.paths import normalize_rel_path
+from harness.validation.spec_sync import check_spec_sync
 from harness.validation.traceability import compute_traceability
 
 SPEC_ID_RE = re.compile(r"\b(SPEC-(?:[A-Z0-9]+-)*\d+)\b")
@@ -63,6 +64,7 @@ def generate_review_diff(
     per_file_diff = split_diff_by_file(diff_text)
     approval = _load_approval(repo_root, change_id)
     trace = compute_traceability(repo_root)
+    spec_sync = check_spec_sync(repo_root, base_ref=base_ref, head_ref=head_ref)
 
     buckets: dict[str, list[tuple[str, str]]] = {
         "specs": [],
@@ -146,6 +148,17 @@ def generate_review_diff(
             lines.append(f"  - `[{status}]` `{path}`")
     else:
         lines.append("  - 差分なし")
+
+    lines.extend(
+        [
+            "",
+            "## 5. 仕様同期・テスト意味レビュー観点（自動抽出）",
+            f"- 仕様同期ハードエラー: `{len(spec_sync.hard_errors)}` 件",
+            f"- 仕様同期要レビュー候補: `{len(spec_sync.review_candidates)}` 件",
+        ]
+    )
+    for finding in [*spec_sync.hard_errors, *spec_sync.review_candidates]:
+        lines.append(f"  - `[{finding.code}]` `{finding.path}`: {finding.message}")
 
     content = "\n".join(lines) + "\n"
     if output_path is None:
