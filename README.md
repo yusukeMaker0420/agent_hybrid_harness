@@ -187,4 +187,4 @@ guarded-harness uninstall
 
 ## License
 
-**Pending Owner Selection** — See [LICENSE](LICENSE) (MIT or Apache-2.0 recommended) and [NOTICE](NOTICE) for third-party MIT / MIT-0 attributions.
+**All Rights Reserved.** The original project material requires prior written permission from the copyright holders for use, modification, or redistribution, subject to applicable law and the hosting platform's terms. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for the applicable terms and third-party licenses.

@@ -202,4 +202,4 @@ guarded-harness uninstall
 
 ## ライセンス
 
-公開ライセンスは **利用者による最終選択待ち** です（候補: MIT License または Apache License 2.0）。詳細は [LICENSE](LICENSE) およびサードパーティ著作権表示 [NOTICE](NOTICE) を確認してください。
+本プロジェクトの独自部分は **All Rights Reserved（無断利用禁止）** です。適用法令やホスティングサービスの規約で認められる範囲を除き、利用・改変・再配布には著作権者の事前の書面による許可が必要です。詳細と第三者コンポーネントのライセンスは [LICENSE](LICENSE) と [NOTICE](NOTICE) を参照してください。

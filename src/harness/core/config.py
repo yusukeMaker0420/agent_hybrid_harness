@@ -31,12 +31,14 @@ from harness.core.models import (
 
 
 def harness_package_root() -> Path:
-    """ハーネス本体（リポジトリルートまたはパッケージ親）のディレクトリを返す。"""
-    # src/harness/core/config.py -> parents[3] がリポジトリルート
-    candidate = Path(__file__).resolve().parents[3]
-    if (candidate / "schemas").is_dir() or (candidate / "agents").is_dir():
-        return candidate
-    return Path(__file__).resolve().parents[1]
+    """wheel 内のパッケージまたはソースツリーから同梱資産のルートを返す。"""
+    package_root = Path(__file__).resolve().parents[1]
+    if (package_root / "schemas" / "project-profile.schema.json").is_file():
+        return package_root
+    repo_root = package_root.parent.parent
+    if (repo_root / "schemas").is_dir() or (repo_root / "agents").is_dir():
+        return repo_root
+    return package_root
 
 
 def find_project_root(start: Path | None = None) -> Path:

@@ -1,14 +1,12 @@
-LICENSE SELECTION PENDING (DO NOT PUBLISH PUBLICLY UNTIL OWNER SELECTS A LICENSE)
+All Rights Reserved
 
-All original source code, documentation, schemas, templates, and agent skills in
-this repository (`guarded-ai-dev-harness`) are currently pending final open-source
-license selection by the repository owner before public release.
+The copyright holders reserve all rights in the original source code,
+documentation, schemas, templates, and other original material in this
+repository. Use, reproduction, modification, redistribution, and incorporation
+into another project require prior written permission from the relevant
+copyright holder, except as permitted by applicable law or by the terms of
+the platform hosting this repository. On GitHub, viewing and forking a public
+repository are governed by the GitHub Terms of Service.
 
-Recommended License Candidates for Owner Selection:
-1. MIT License (Permissive, simple, compatible with OpenSpec / Superpowers / SpecShip / MkDocs Material)
-2. Apache License 2.0 (Permissive with explicit patent grant and NOTICE preservation)
-
-Before publishing this repository on GitHub:
-1. Confirm ownership / publication authorization (ensure no employer or client IP conflicts).
-2. Replace this file with the chosen license text and update `license` in `pyproject.toml`.
-3. Retain `NOTICE` and `integrations/licenses/` for third-party attributions.
+Third-party components are governed by their respective license terms. See
+NOTICE and integrations/licenses/ for attributions and license texts.

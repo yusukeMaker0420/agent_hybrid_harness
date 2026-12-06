@@ -98,3 +98,22 @@ jobs:
         run: |
           python -m pip install build==1.2.2.post1
           python -m build
+
+      - name: Verify project setup from the wheel
+        run: |
+          venv="$RUNNER_TEMP/harness-wheel"
+          project=$(mktemp -d)
+          python -m venv "$venv"
+          "$venv/bin/python" -m pip install dist/*.whl
+          cd "$project"
+          "$venv/bin/guarded-harness" init
+          test -f .agents/skills/feature-development/SKILL.md
+          test -f .githooks/pre-commit
+          test -f .harness/agents/orchestrator.yaml
+          test -f .harness/config/context-routing.yaml
+          test -f .harness/config/external-sources.yaml
+          test -f .harness/config/models.yaml
+          test -f .harness/rules/security.md
+          test -f .harness/templates/check-spec.md
+          test -f .harness/workflows/standard.yaml
+          "$venv/bin/guarded-harness" sync --check
