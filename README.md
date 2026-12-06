@@ -1,190 +1,205 @@
-# guarded-ai-dev-harness
+# guarded-ai-dev-harness（ガード付き自律AI開発ハーネス）
 
-[日本語版 README (README.ja.md)](README.ja.md) | [Architecture & Inheritance](docs/architecture.md) | [External OSS Integrations](integrations/README.md) | [Security Policy](SECURITY.md)
+[English README](README.en.md) | [アーキテクチャ・継承仕様](docs/architecture.md) | [外部OSS連携ガイド](integrations/README.md) | [セキュリティ方針](SECURITY.md)
 
-**A technology-agnostic, guarded autonomous AI development harness** that lets engineers—including less experienced developers—delegate implementation autonomously to AI coding agents while mechanically preventing unapproved specification changes, weakened tests, regressions, and incomplete acceptance.
+特定のゲームエンジン、プログラミング言語、フレームワーク、製品、企業に依存しない汎用的な AI 自律開発ハーネスです。経験の浅いエンジニアでも AI を使って自律的に開発を進めながら、既存仕様の無断変更、実装漏れ、回帰バグ、テストの無断緩和、検収不足をプログラムで防ぎます。
 
-> **Core Principle:** AI handles implementation judgment; deterministic programs enforce guardrails and collect evidence; humans retain authority over specifications and acceptance criteria.
+> 設計原則: 判断と実装方法は AI、強制と証拠はプログラム、仕様と合格基準の承認は人間が担当します。
 
 ---
 
-## Quick Start (3 Minutes)
+## 最短導入手順（Quick Start）
 
 ```bash
-# 1. Install (Python 3.11+ required; [full] includes MkDocs Material & Pillow)
+# 1. パッケージをインストールする（Python 3.11 以上。full で MkDocs Material と Pillow を含む）
 pip install -e ".[full]"
 
-# 2. Inspect an existing project (non-destructive)
+# 2. 既存プロジェクトの技術スタックを非破壊で検出する
 guarded-harness detect --path /path/to/your-project
 
-# 3. Preview installation changes (dry run, writes nothing)
+# 3. 導入予定と競合をドライランで確認する（ファイルは書き込まない）
 guarded-harness init --path /path/to/your-project --dry-run
 
-# 4. Install into your project (backs up conflicts, idempotent)
+# 4. 既存プロジェクトへ導入する（競合ファイルは自動バックアップ、再実行しても重複しない）
 guarded-harness init --path /path/to/your-project
 
-# 5. Run mechanical quality gates
+# 5. 機械的品質ゲートを実行する
 guarded-harness validate --strict --path /path/to/your-project
 ```
 
-Once installed, developers simply describe tasks in natural language to their AI coding tool (Antigravity, Codex, or Cursor). The agent reads `AGENTS.md`, calls `guarded-harness route`, presents a **single batch approval request** when protected specs/tests/screenshots need changes, and then develops autonomously within the approved scope.
+導入後は利用中の AI ツール（Antigravity / Codex / Cursor）に通常の自然言語で開発を依頼します。AI は `AGENTS.md` と `guarded-harness route` に従って必要最小限のルール・スキルだけを読み込み、仕様・テスト・正式画像を変更する必要がある場合は調査後に一括承認を求めます。承認取得後は承認範囲内で実装・テスト・レビュー・検収・仕様更新まで自律的に進めます。
 
 ---
 
-## Why This Exists (vs. Ad-Hoc Vibe Coding)
+## 解決する問題と通常のバイブコーディングとの違い
 
-| Aspect | Typical Vibe Coding | `guarded-ai-dev-harness` |
+| 観点 | 通常のバイブコーディング | guarded-ai-dev-harness |
 |---|---|---|
-| Spec & test integrity | AI quietly edits specs or weakens assertions to make tests pass | Protected paths require human **batch approval** with SHA-256 scope pinning; `approval check` blocks unapproved diffs, skips, and weakened assertions |
-| Completion judgment | AI says "all done!" | Non-zero exit code from `validate --strict` if tests were not run, 0 tests ran, results are missing/stale, or specs are broken |
-| Context / token usage | Huge monolithic prompt files loaded every turn | Compact `AGENTS.md` + `route` Progressive Disclosure loads only relevant rules, skills, and templates |
-| Approval friction | Either zero guardrails or annoying micro-confirmations | One consolidated upfront batch approval -> autonomous execution inside approved scope -> re-approval only if scope expands |
-| Non-engineer visibility | Code diffs only | Check specs with Mermaid flowcharts & decision tables, 4-part `review-diff`, and MkDocs Material spec portal |
+| 仕様とテストの保護 | 実装都合で仕様書やテスト期待値が無断変更・緩和されやすい | 保護対象の変更には人間の事前一括承認と SHA-256 固定を必須とし、`approval check` で未承認変更・skip 追加・期待値緩和を検出します |
+| 完了判定の信頼性 | AI の完了報告だけで合格扱いになりやすい | テスト未実行、対象 0 件、結果ファイル欠損、古い結果の再利用、仕様リンク切れがあると `validate --strict` が非ゼロで終了します |
+| コンテキスト消費 | 巨大なプロンプトをやり取りのたびに全量読み込みやすい | 最小限の `AGENTS.md` と `route` により、今回の依頼に必要なルール・スキル・テンプレートだけを段階的に読み込みます |
+| 開発速度と承認のバランス | 無秩序か、毎回細かい確認で止まり続けるかの二択になりやすい | 開発開始時に調査結果を一括承認し、承認範囲内は自律実行します。範囲外が判明した場合だけ追加承認を求めます |
+| 非エンジニアの確認しやすさ | コード差分しか残らない | Mermaid フローチャート・判断表付き仕様書、4 部構成の `review-diff`、MkDocs Material 仕様ポータルを自動生成します |
 
 ---
 
-## Key Capabilities
+## 主な機能
 
-- **Technology-Agnostic Core**: Zero direct dependency on Unity, React, Laravel, Go, or any specific framework. Stack specifics live in `harness.yaml` and adapters.
-- **Five-Route Development Router (`route`)**: Automatically classifies natural-language requests into `FAST`, `STANDARD`, `STRICT`, `RECOVERY`, or `REFACTOR` without skipping safety or approval invariants.
-- **Consolidated Batch Approval & Mechanical Guards (`approval`)**:
-  - Covers official specs, screen specs, DB/API contracts, tests, test fixtures, official screenshots, quality gates, and guard files.
-  - Supports full approval, partial approval (`--partial-path`), additional approval (`approve-add`), and rejects AI/subagent self-approval.
-  - Multi-language test degradation detection (Python, JS/TS, Go, C#, Java, PHP, Rust): catches `skip`/`Ignore`, weak assertions (`assert True`, `expect(true).toBe(true)`), assertion count drops, and gate relaxation (`true -> false`).
-- **AWS SpecShip & Reverse Spec Flow Integration**:
-  - 8-phase gate (`RECON / PLAN / APPROVAL / BUILD / VALIDATE / RECOVER / SHIP / RESUME`), independent review (`reviewer_id != developer_id`, `SKIPPED` forbidden), per-issue and total repair limits, and fail-closed SHA-256 integrity manifest.
-  - Multi-language code graph (`code-graph`), next `SPEC-XXX` allocator, and independent legacy/target comparison.
-- **DB/API Contract & Visual Verification**:
-  - Validates OpenAPI / JSON Schema <-> SQLite field mappings and blocks destructive SQL migrations; automatically `NOT_APPLICABLE` for projects without DB/API.
-  - Compares official vs. candidate PNG screenshots with RGBA pixel diffs; automatically `NOT_APPLICABLE` when `project.has_ui: false`.
-- **Safe Install, Update, and Uninstall**: Dry-run, automatic backups, idempotent re-install, protected project/local config updates with rollback, and clean removal preserving project code, specs, and tests.
+- 技術非依存の Core: Unity、Laravel、React、Go などの個別技術へ直接依存しません。技術固有のコマンドやパスは `harness.yaml` とアダプターへ分離しています。
+- 5 ルート開発ルーター（`route`）: 自然言語の依頼から `FAST` / `STANDARD` / `STRICT` / `RECOVERY` / `REFACTOR` を自動選択します。どのルートでも事前承認と危険操作禁止は省略しません。
+- 仕様・テスト・スクリーンショットの一括承認と機械的ガード（`approval`）
+  - 正式仕様、画面仕様、チェック仕様、DB/API 契約、テストコード、テストデータ、正式画像、品質ゲート、ガード設定を保護します。
+  - 一括承認、部分承認（`--partial-path`）、追加承認（`approve-add`）に対応し、AI・サブエージェントによる自己承認と承認後の改ざんを拒否します。
+  - Python、JS/TS、Go、C#、Java、PHP、Rust のテスト無効化（`skip`/`Ignore`）、弱いアサーション（`assert True` 等）、アサーション数の減少、品質ゲート設定の緩和（`true -> false`）を検出します。
+- AWS SpecShip / Reverse Spec Flow 統合
+  - `RECON` / `PLAN` / `APPROVAL` / `BUILD` / `VALIDATE` / `RECOVER` / `SHIP` / `RESUME` の 8 工程ゲート、独立レビュー（自己承認・`SKIPPED` 禁止）、同一問題および全体の修復上限、SHA-256 整合性マニフェスト（空マニフェスト不合格）を実装しています。
+  - 多言語コードグラフ生成（`code-graph`）、次期 `SPEC-XXX` 採番、旧新システムの独立比較差分分類に対応します。
+- DB/API 契約検証と画像差分比較
+  - OpenAPI / JSON Schema と SQLite テーブルの項目マッピング検証および破壊的 SQL マイグレーション検出を行います。DB・API を持たないプロジェクトでは自動的に `NOT_APPLICABLE` となります。
+  - 正式画像と撮影候補画像の RGBA ピクセル比較・差分画像生成を行います。`project.has_ui: false` のプロジェクトでは自動的に `NOT_APPLICABLE` となります。
+- 安全な導入・更新・撤去: ドライラン、既存設定バックアップ、冪等な再導入、固有設定・個人モデル設定・正式仕様・テストを保護した更新と失敗時ロールバック、ハーネス追加ファイルのみの安全撤去を備えています。
 
 ---
 
-## Supported AI Tools & Verified Scope
+## 対応 AI ツールと検証済みの範囲
 
-### AI Coding Agents
+### 対応 AI ツール一覧（事実ベース）
 
-| Tool | Instructions | Skills Sync | Subagents | Hooks / Local Enforcement | Model Selection |
+| AI ツール | 指示書 | スキル同期 | サブエージェント | フック・ローカル権限制御 | モデル指定 |
 |---|---|---|---|---|---|
-| **Google Antigravity** | `AGENTS.md` / `.agents/rules/` (native) | `.agents/skills/` (native) | Supported (`invoke_subagent`) | Partial (workspace/plugin dependent) | Tier enum (`pro`/`inherit`/`flash`/`flash_lite`) or tool default |
-| **OpenAI Codex** | `AGENTS.md` (native) | `.agents/skills/` (native) | Tool-version dependent (fallback: fresh review session) | Not guaranteed by repo files alone (use Git hook + CI) | Tool default (local override via `.harness/models.local.yaml`) |
-| **Cursor** | `.cursor/rules/00-guarded-harness.mdc` + `10-*.mdc` (generated) | `.cursor/skills/` (synced by `sync`) | IDE-version dependent (fallback: separate reviewer chat) | Not enforced by rules alone (use Git hook + CI) | IDE-managed |
+| Google Antigravity | `AGENTS.md` / `.agents/rules/`（標準対応） | `.agents/skills/`（標準対応） | 対応（`invoke_subagent`） | 部分対応（プラグイン/ワークスペース設定依存） | 階層指定（`pro`/`inherit`/`flash`/`flash_lite`）または標準 |
+| OpenAI Codex | `AGENTS.md`（標準対応） | `.agents/skills/`（標準対応） | バージョン依存（未対応時は別セッションレビューで補完） | リポジトリファイル単体では保証不可（Git フック + CI 併用） | 標準モデル（`.harness/models.local.yaml` で上書き可） |
+| Cursor | `.cursor/rules/00-guarded-harness.mdc` と `10-*.mdc`（`sync` で自動生成） | `.cursor/skills/`（`sync` で自動同期） | IDE バージョン依存（未対応時は別チャットレビューで補完） | ルールファイル単体では強制不可（Git フック + CI 併用） | IDE 側で管理 |
 
-### Actually Verified Environments & Stacks
+### 実際に動作確認した技術・OS
 
-- **OS Verified**: Windows 11 / PowerShell 5.1 + Python 3.12.1 + Node.js v24.11.1 + Git 2.51.
-- **OS Untested Locally**: macOS, Linux, WSL (POSIX wrappers `installers/harness.sh` and `.github/workflows/ci.yml` on `ubuntu-latest` are included, but only Windows was executed locally in this workspace).
-- **Verified Sample Stacks**:
-  1. `examples/cli-calculator-py/` — Python 3.12 CLI / Library (no UI, no DB; pytest + JUnit XML + MkDocs portal).
-  2. `examples/task-api-web-node/` — Node.js 24 Web UI + REST API + SQLite (OpenAPI <-> SQLite contract validation + PNG visual diff + screen spec auto-aggregation + MkDocs portal).
-- **Optional Adapters**: `src/harness/adapters/unity/` is extracted without game-specific code as an isolated optional adapter (not executed against a live Unity Editor in this repo).
+- 実測確認済み OS: Windows 11（PowerShell 5.1 / Python 3.12.1 / Node.js v24.11.1 / Git 2.51）。
+- ローカル未検証 OS: macOS、Linux、WSL（POSIX 用ラッパー `installers/harness.sh` と `ubuntu-latest` 用 CI `.github/workflows/ci.yml` を同梱していますが、本作業環境では Windows のみ実実行しています）。
+- 動作確認済みサンプル
+  1. `examples/cli-calculator-py/`: UI・DB なしの Python CLI / ライブラリ（pytest + JUnit XML + MkDocs ポータル）。
+  2. `examples/task-api-web-node/`: UI・REST API・SQLite を持つ Node.js Web アプリ（OpenAPI と SQLite の契約検証 + PNG 画像比較 + 画面仕様からのチェック ID 自動集約 + MkDocs ポータル）。
+- オプション技術アダプター: `src/harness/adapters/unity/` にゲーム固有情報を除去した Unity 用オプションアダプターを分離収録しています（本リポジトリ内では実 Unity Editor 起動テストは未実施です）。
 
 ---
 
-## Architecture Overview
+## アーキテクチャ図
 
 ```mermaid
 flowchart LR
-    Request["Natural Language Request"] --> Router["5-Route Router (FAST/STANDARD/STRICT/RECOVERY/REFACTOR)"]
-    Router --> Investigate["Read-Only Investigation & Plan"]
-    Investigate --> BatchApproval["Human Batch Approval (approval.json + SHA-256)"]
-    BatchApproval --> AutonDev["Autonomous TDD & Implementation (within approved scope)"]
-    AutonDev --> Gates["Mechanical Quality Gates (validate --strict)"]
-    Gates --> Review["Independent Review & AI Acceptance"]
-    Review --> Ship["Auto-Update Docs, Portal & Review Diff"]
+    Request["自然言語の開発依頼"] --> Router["5ルート開発ルーター\n(FAST/STANDARD/STRICT/RECOVERY/REFACTOR)"]
+    Router --> Plan["読み取り専用調査・計画作成"]
+    Plan --> Approval["人間による一括承認\n(approval.json + SHA-256固定)"]
+    Approval --> Build["承認範囲内での自律TDD・実装"]
+    Build --> Gate["機械的品質ゲート\n(validate --strict)"]
+    Gate --> Review["独立レビュー・AI検収"]
+    Review --> Docs["仕様書・関連資料・ポータル・review-diff自動更新"]
 ```
 
-See [docs/architecture.md](docs/architecture.md) for the full module dependency diagram and custom adapter guide.
+詳細なモジュール依存境界と独自技術アダプターの作成方法は [docs/architecture.md](docs/architecture.md) を参照してください。
 
 ---
 
-## Common Workflows
+## 開発シーン別の利用方法
 
-### 1. Everyday Feature Development / Bug Fix
-Ask your AI agent naturally (e.g., *"Add a 10% discount rule to pricing calculation"*). The agent runs `guarded-harness route`, investigates specs/tests, presents a single batch approval request, records approval, and autonomously runs TDD -> implementation -> independent review -> AI acceptance -> `validate --strict` -> docs & portal update.
+### 既存プロジェクトへの導入
+```bash
+guarded-harness detect --path .
+guarded-harness init --path . --dry-run
+guarded-harness init --path .
+guarded-harness doctor --path .
+```
+既存プロジェクトに `AGENTS.md` がある場合はバックアップを作成したうえで、元の記述を保ったままハーネスブロックだけを追記します。
 
-### 2. Legacy Specification Recovery (`RECOVERY`)
+### 通常の機能追加・バグ修正
+AI エージェントに通常の日本語で依頼します（例: 「割引率の上限チェックを追加し、境界値テストも整えてください」）。AI は `guarded-harness route` で `STANDARD` または `STRICT` を選び、調査後に一括承認要求を提示します。人間が承認して `guarded-harness approval approve` で範囲を固定すると、TDD から検収・仕様ポータル更新まで自律的に進行します。
+
+### 仕様復元（`RECOVERY`）
 ```bash
 guarded-harness code-graph --next-id
-guarded-harness route --prompt "既存システムの仕様復元と移植漏れ調査"
+guarded-harness route --prompt "既存システムの仕様復元と旧新システムの移植漏れ調査を行う"
 ```
-Extracts `observed_from_code` specs with `path:line` citations and marks uncertain items `UNKNOWN` without promoting them to `approved` automatically.
+現行コードから確認した事実（`observed_from_code`）と承認済み正式仕様（`approved`）を分け、未確認事項は `UNKNOWN` として記録します。
 
-### 3. Safe Refactoring (`REFACTOR`)
+### リファクタリング（`REFACTOR`）
 ```bash
-guarded-harness route --prompt "振る舞いを維持したリファクタリング"
+guarded-harness route --prompt "既存仕様を維持したまま内部構造をリファクタリングする"
 ```
-Measures code quality baseline -> locks behavior with approved Characterization Tests -> refactors incrementally while keeping tests GREEN -> compares behavior & metrics.
+品質ベースライン計測 → Characterization Test の一括承認と動作固定 → 段階的な構造改善 → 前後比較と独立レビューの順に進めます。バグ修正と構造改善は同じ変更に混ぜません。
 
-### 4. Specification Portal
+### 仕様ポータルの生成と閲覧
 ```bash
 guarded-harness docs-build --strict
 guarded-harness docs-serve --dev-addr 127.0.0.1:8000
 ```
+`artifacts/portal-src/` や `site/` は生成物なので直接編集しません。
 
-### 5. Model Configuration (No Hardcoded Unverified IDs)
-Shared defaults live in `profiles/models.default.yaml` (using `tool_default` so it works out of the box). To assign personal models locally without committing them, copy `profiles/models.local.example.yaml` to `.harness/models.local.yaml` (gitignored).
+### モデル設定（個人設定の分離）
+共通既定値（`profiles/models.default.yaml`）には未確認のモデル ID や API キーを入れず、すべてツール標準（`tool_default`）でそのまま動く設定にしています。個人ごとにモデルを割り当てる場合は `profiles/models.local.example.yaml` を `.harness/models.local.yaml`（`.gitignore` 対象）にコピーして上書きします。
 
-### 6. Project Profile (`harness.yaml`)
-Validated against `schemas/project-profile.schema.json`. Declare `commands.test`, `commands.test_results_format`, `project.has_ui`, `project.has_database`, `project.has_api`, and `protected_paths`.
+### プロジェクトプロファイル（`harness.yaml`）
+`schemas/project-profile.schema.json` で検証される YAML ファイルです。使用言語、テストコマンド、結果形式（`junit_xml` / `nunit_xml` / `json` / `exit_code`）、UI/DB/API の有無、保護対象パスを設定します。
 
-### 7. Update & Uninstall
+### 外部 OSS との責務分担
+OpenSpec、Superpowers、AWS SpecShip、AWS Reverse Spec Flow、gstack（任意ガイドのみ・未同梱）、MkDocs Material、Mermaid との責務分担とライセンス一覧は [integrations/README.md](integrations/README.md) と `integrations/external-sources.yaml` にまとめています。外部 OSS の標準動作が本ハーネスの承認・品質・安全性ルールと競合する場合は、本ハーネスのルールを優先します。
+
+### 更新と撤去
 ```bash
-# Preview and apply updates (preserves harness.yaml, models.local.yaml, specs, tests)
+# 更新（harness.yaml、models.local.yaml、正式仕様、テストは保護されます）
 guarded-harness update --dry-run
 guarded-harness update --approve-guard-update
 
-# Cleanly remove harness files only (never deletes project code, specs, or tests)
+# 撤去（ハーネスが追加したファイルのみ削除し、プロジェクト本体・正式仕様・テストは削除しません）
 guarded-harness uninstall --dry-run
 guarded-harness uninstall
 ```
 
 ---
 
-## CLI Reference (Implemented Commands)
+## 実装済み CLI コマンド一覧
 
-| Command | Purpose |
+| コマンド | 役割 |
 |---|---|
-| `guarded-harness detect` | Non-destructively detect stack and suggest `harness.yaml` |
-| `guarded-harness init [--dry-run]` | Install harness safely with backup & idempotency |
-| `guarded-harness doctor` | Diagnose Python, Git, profile, and optional tools (OpenSpec, MkDocs, Pillow) |
-| `guarded-harness setup` | Validate configs, sync AI tools, generate SHA-256 manifest & code graph |
-| `guarded-harness sync [--check]` | Sync `.agents/skills/` to Cursor & index, or check drift |
-| `guarded-harness update [--dry-run] [--approve-guard-update]` | Safely update harness assets with rollback protection |
-| `guarded-harness uninstall [--dry-run]` | Remove harness-managed files while preserving project & specs |
-| `guarded-harness route --prompt "..."` | Select route and minimal Progressive Disclosure files |
-| `guarded-harness status [--change-id ...]` | Show project, approval guard, model mapping, and workflow status |
-| `guarded-harness approval attribution\|snapshot\|approve\|approve-add\|check` | Manage batch/partial/additional approvals and check protected diffs (`guard` alias supported) |
-| `guarded-harness validate --strict` | Run all mechanical quality gates (non-zero exit on violation) |
-| `guarded-harness test` | Run configured test command with strict result parsing |
-| `guarded-harness spec-check` | Verify spec frontmatter, `path:line` evidence, IDs, tables, Mermaid, OpenAPI, links |
-| `guarded-harness trace [--strict]` | Audit tests and trace `SPEC-XXX` / `CHK-XXX` to executed results |
-| `guarded-harness code-graph [--next-id]` | Generate multi-language code graph & next spec ID |
-| `guarded-harness docs-build` / `docs-serve` | Deterministically build / locally serve MkDocs Material spec portal |
-| `guarded-harness report` / `review-diff` | Generate quality/acceptance report and 4-part review diff |
-| `guarded-harness resume --change-id ...` | Re-validate base commit, diffs, approval, and freshness before resuming |
-| `guarded-harness phase-gate --phase ... --change-id ...` | Enforce SpecShip phase transitions |
-| `guarded-harness workflow start\|validate\|finish` | Manage workflow baseline, validation, and completion |
+| `detect` | プロジェクトの技術スタック自動検出とプロファイル候補提示 |
+| `init [--dry-run]` | 既存・新規プロジェクトへの安全な導入（バックアップ・冪等） |
+| `doctor` | Python / Git / プロファイル / 任意依存（OpenSpec, MkDocs, Pillow）の診断 |
+| `setup` | 設定スキーマ検証、AI ツール同期、SHA-256 マニフェストとコードグラフ生成 |
+| `sync [--check]` | `.agents/skills/` から Cursor 設定・スキル索引への同期とドリフト検証 |
+| `update [--dry-run] [--approve-guard-update]` | ハーネスの安全更新（失敗時ロールバック付き） |
+| `uninstall [--dry-run]` | ハーネス追加ファイルの安全撤去と元 `AGENTS.md` の保護 |
+| `route --prompt "..."` | 5 ルート判定と段階的読み込みファイル選択 |
+| `status [--change-id ...]` | 開発状態・承認ガード・モデル割り当て・再開状態の確認 |
+| `approval attribution\|snapshot\|approve\|approve-add\|check` | 変更者取得、提案スナップショット、一括/部分/追加承認、保護差分検査（`guard` 別名あり） |
+| `validate --strict` | 全品質ゲートの一括実行（違反時は非ゼロ終了） |
+| `test` | `harness.yaml` のテストコマンド実行と結果厳格検証 |
+| `spec-check` | 仕様書 frontmatter・`path:line` 根拠・ID 一意性・表/Mermaid/OpenAPI/リンク検証 |
+| `trace [--strict]` | 多言語テスト品質監査と `SPEC-XXX`/`CHK-XXX` トレーサビリティ集計 |
+| `code-graph [--next-id]` | 多言語コードグラフ生成と次期仕様 ID 採番 |
+| `docs-build` / `docs-serve` | MkDocs Material 仕様ポータルの決定生成とローカル閲覧 |
+| `report` / `review-diff` | 検収・品質レポートおよび 4 部構成レビュー用差分生成 |
+| `resume --change-id ...` | 中断作業の基準コミット・実差分・承認・鮮度の再検証 |
+| `phase-gate --phase ... --change-id ...` | SpecShip 統合フェーズ境界ゲート検証 |
+| `workflow start\|validate\|finish` | ワークフロー開始、検証実行、完了判定 |
 
-*(Note: AI reasoning steps such as writing specs, authoring code, or performing exploratory QA are executed by the AI coding agent—not by the CLI alone.)*
+> 注記: 仕様執筆、実装、独立コードレビュー、AI 探索的テストといった AI による判断工程は AI エージェントが担当します。CLI 単体では機械的な検証・記録・同期・ビルドのみを実行します。
 
 ---
 
-## Security & Honest Limitations
+## 安全性と強制力の限界
 
-- Local CLI checks and `.githooks/pre-commit` run under the same OS user privileges as a local AI agent and therefore **cannot prevent a determined local shell process from bypassing local files**.
-- Treat **protected Git branches + required CI checks (`.github/workflows/ci.yml`) + CODEOWNERS + independent human PR approval** (and optional OpenSSH attestations via `GUARDED_HARNESS_TRUST_DIR`) as the authoritative trust boundary.
-- `git config --get user.name` records the change author for traceability only; it is **not cryptographic identity proof**.
-- See [SECURITY.md](SECURITY.md) for the full threat model and boundaries.
+- 本ハーネス自体はソースコード、仕様書、テスト、ログを独自の外部サービスへ送信しません。AI モデル提供元へのデータ送信は利用中の AI ツールの設定・契約に依存します。
+- ローカル環境では AI エージェントと開発者が同じ OS ユーザー権限で動作するため、ファイルベースのガードや Git フックだけでは改変や `--no-verify` による回避を完全には防げません。
+- 最終的な信頼境界として、**保護ブランチ + 必須 CI（`.github/workflows/ci.yml`） + CODEOWNERS + 人間による PR 承認**（および必要に応じて `GUARDED_HARNESS_TRUST_DIR` を使った OpenSSH 署名検証）を組み合わせて運用してください。
+- `git config --get user.name` は変更担当者の記録用であり、本人認証の暗号的証明ではありません。詳細は [SECURITY.md](SECURITY.md) を参照してください。
 
-## Troubleshooting
+---
 
-- **`MISSING_GIT_USER_NAME`**: Configure `git config user.name "<Your Name>"`. The harness refuses to guess or substitute placeholders.
-- **`TestExecutionGuard: NOT_RUN`**: Configure `commands.test` in `harness.yaml`. Strict validation never treats unexecuted or 0-test runs as PASS.
-- **`mkdocs` or `Pillow` missing**: Install optional extras via `pip install -e ".[full]"`.
-- **Windows `pre-commit` hook**: Enable locally via `git config core.hooksPath .githooks`.
+## トラブルシューティング
 
-## License
+- `MISSING_GIT_USER_NAME` エラーが出る: `git config user.name "<担当者名>"` を設定してください。推測や固定値での自動補完は行いません。
+- `TestExecutionGuard: NOT_RUN` で品質ゲートが失敗する: `harness.yaml` の `commands.test` を設定してください。テスト未実行や 0 件実行は厳格モードで合格になりません。
+- MkDocs や画像比較が使えない: `pip install -e ".[full]"` で任意依存をインストールしてください。
+- pre-commit フックを有効にしたい: 対象リポジトリで `git config core.hooksPath .githooks` を実行します。
 
-**All Rights Reserved.** The original project material requires prior written permission from the copyright holders for use, modification, or redistribution, subject to applicable law and the hosting platform's terms. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for the applicable terms and third-party licenses.
+## ライセンス
+
+本プロジェクトの独自部分は **All Rights Reserved（無断利用禁止）** です。適用法令やホスティングサービスの規約で認められる範囲を除き、利用・改変・再配布には著作権者の事前の書面による許可が必要です。詳細と第三者コンポーネントのライセンスは [LICENSE](LICENSE) と [NOTICE](NOTICE) を参照してください。
