@@ -15,6 +15,7 @@ from typing import Any
 from harness.core.config import load_project_profile
 from harness.core.paths import normalize_rel_path
 from harness.guards.integrity import verify_integrity_manifest
+from harness.validation.quality_gate import latest_report_path, verify_report_freshness
 from harness.validation.spec_validator import check_specs
 from harness.validation.traceability import compute_traceability
 
@@ -30,10 +31,17 @@ def generate_quality_report(repo_root: Path) -> tuple[Path, Path, dict[str, Any]
     latest_val_ptr = artifacts_root / "validations" / "latest.json"
     latest_validation: dict[str, Any] | None = None
     if latest_val_ptr.is_file():
-        meta = json.loads(latest_val_ptr.read_text(encoding="utf-8"))
-        rep_file = repo_root / meta["report_path"]
-        if rep_file.is_file():
-            latest_validation = json.loads(rep_file.read_text(encoding="utf-8"))
+        try:
+            rep_file = latest_report_path(repo_root, artifacts_root)
+            errors = verify_report_freshness(repo_root, rep_file, max_age_hours=profile.gates.evidence_max_age_hours)
+            data = json.loads(rep_file.read_bytes())
+            if not isinstance(data, dict):
+                raise ValueError("品質ゲートの形式が不正です。")
+            latest_validation = data
+            if errors:
+                latest_validation.update(ok=False, validation_errors=errors)
+        except (OSError, ValueError) as exc:
+            latest_validation = {"ok": False, "validation_errors": [str(exc)]}
 
     payload: dict[str, Any] = {
         "generated_at": datetime.now(UTC).isoformat(),
@@ -75,7 +83,11 @@ def generate_quality_report(repo_root: Path) -> tuple[Path, Path, dict[str, Any]
                 "|---|---|---|---|",
             ]
         )
-        for g in latest_validation.get("gates", []):
+        for error in latest_validation.get("validation_errors", []):
+            md_lines.append(f"| 結果検証 | 最新レポート | FAIL | {error} |")
+        for g in latest_validation.get("gates") or []:
+            if not isinstance(g, dict):
+                continue
             md_lines.append(f"| {g.get('guard')} | {g.get('target')} | `{g.get('status')}` | {g.get('violation') or g.get('detail') or '-'} |")
     md_lines.append("")
 

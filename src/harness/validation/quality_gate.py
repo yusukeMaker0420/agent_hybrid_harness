@@ -25,10 +25,13 @@ from typing import Any
 from harness.adapters.agent_tools import sync_all_tools
 from harness.adapters.command import (
     GenericCommandBuildRunner,
+    GenericCommandCodeQualityAnalyzer,
     GenericCommandStaticAnalyzer,
     GenericCommandTestRunner,
+    run_safe_command,
 )
 from harness.approval.guard import check_protected_changes
+from harness.approval.manager import approval_file_path
 from harness.core.config import (
     load_agent_roles,
     load_external_sources,
@@ -38,7 +41,7 @@ from harness.core.config import (
 )
 from harness.core.git_ops import collect_changed_entries, get_head_commit, is_git_repo
 from harness.core.models import GateResult, GateStatus
-from harness.core.paths import normalize_rel_path, sha256_file
+from harness.core.paths import ensure_within_repo, normalize_rel_path, sha256_file
 from harness.guards.integrity import verify_integrity_manifest
 from harness.validation.contract_validator import run_contract_checks
 from harness.validation.spec_sync import check_spec_sync
@@ -102,11 +105,25 @@ def compute_workspace_fingerprint(repo_root: Path) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def latest_report_path(repo_root: Path, artifacts_root: Path) -> Path:
+    """最新実行の記録だけを、指定された検証ディレクトリから参照する。"""
+    folder = ensure_within_repo(repo_root, artifacts_root / "validations")
+    pointer = ensure_within_repo(repo_root, folder / "latest.json")
+    data = json.loads(pointer.read_bytes())
+    if not isinstance(data, dict) or not isinstance(data.get("report_path"), str):
+        raise ValueError("品質ゲートの参照情報が不正です。")
+    report = ensure_within_repo(repo_root, data["report_path"])
+    if report.parent.parent != folder or report.name != "validation.json" or report.parent.name != data.get("run_id"):
+        raise ValueError("品質ゲートの参照先が不正です。")
+    return report
+
+
 def verify_report_freshness(
     repo_root: Path,
     report_path: Path,
     *,
     max_age_hours: int = 24,
+    change_id: str | None = None,
 ) -> list[str]:
     """保存済み品質ゲートレポートが現行ワークツリーと一致し、有効期限内であるか検証する。"""
     if not report_path.is_file():
@@ -116,7 +133,53 @@ def verify_report_freshness(
     except (OSError, ValueError) as exc:
         return [f"品質ゲートレポートを読み込めません: {exc}"]
 
+    if not isinstance(data, dict) or not isinstance(data.get("gates"), list):
+        return ["品質ゲートレポートの形式が不正です。"]
     errors: list[str] = []
+    if change_id is not None and data.get("change_id") != change_id:
+        errors.append("品質ゲートの change_id が一致しません。")
+    if data.get("strict") is not True:
+        errors.append("完了判定には --strict での再検証が必要です。")
+    if data.get("run_id") != report_path.parent.name:
+        errors.append("品質ゲートの run_id が一致しません。")
+    profile = load_project_profile(repo_root)
+    required = {"ConfigGuard", "TestExecutionGuard", "TraceabilityGuard", "InputStabilityGuard"}
+    if is_git_repo(repo_root):
+        required.add("ApprovalGuard")
+    if profile.project.has_ui:
+        required.add("ScreenshotGuard")
+    if profile.commands.build:
+        required.add("BuildGuard")
+    if profile.commands.static_analysis:
+        required.add("StaticAnalysisGuard")
+    if profile.commands.code_quality:
+        required.add("CodeQualityGuard")
+    try:
+        gates = [GateResult.model_validate(item) for item in data["gates"]]
+        expected = {"SpecGuard", "SpecSyncGuard", "ScreenshotGuard", "BuildGuard", "StaticAnalysisGuard", "ApprovalGuard"}
+        missing = expected - {gate.guard for gate in gates}
+        if missing:
+            errors.append(f"検証項目の欠落: {', '.join(sorted(missing))}")
+        for name in ("schema_inspect", "db_verify"):
+            if getattr(profile.commands, name) and not any(
+                g.guard == "DataContractGuard" and g.target == name and g.status == "PASS" for g in gates
+            ):
+                errors.append(f"未通過: {name}")
+        for gate in gates:
+            if gate.status not in ("PASS", "NOT_APPLICABLE"):
+                errors.append(f"{gate.guard}: {gate.status}")
+            if gate.status == "PASS":
+                required.discard(gate.guard)
+            if gate.guard == "TestExecutionGuard" and not gate.evidence:
+                errors.append("テスト実行の証跡がありません。")
+            for rel, digest in gate.evidence.items():
+                path = ensure_within_repo(repo_root, rel)
+                if not path.is_file() or sha256_file(path) != digest:
+                    errors.append(f"検証証跡の欠落または変更: {rel}")
+    except (ValueError, OSError) as exc:
+        errors.append(f"検証証跡が不正です: {exc}")
+    if required:
+        errors.append(f"必須ゲート未通過: {', '.join(sorted(required))}")
     current_fp = compute_workspace_fingerprint(repo_root)
     if data.get("workspace_fingerprint") != current_fp:
         errors.append("STALE_VALIDATION_RESULT: 検証後にファイルが変更されているため再検証が必要です。")
@@ -125,14 +188,17 @@ def verify_report_freshness(
     if not executed_raw:
         errors.append("検証日時の記録がありません。")
     else:
-        executed_dt = datetime.fromisoformat(str(executed_raw))
+        try:
+            executed_dt = datetime.fromisoformat(str(executed_raw))
+        except ValueError:
+            return [*errors, "検証日時が不正です。"]
         now_dt = datetime.now(UTC)
         if executed_dt.tzinfo is None:
             errors.append("検証日時にタイムゾーン情報がありません。")
         elif not (now_dt - timedelta(hours=max_age_hours) <= executed_dt <= now_dt + timedelta(minutes=2)):
             errors.append(f"STALE_VALIDATION_RESULT: 検証結果の有効期限（{max_age_hours}時間）を超過しています。")
 
-    if not data.get("ok"):
+    if data.get("ok") is not True:
         errors.append("直近の品質ゲート実行結果が合格ではありません。")
     return errors
 
@@ -153,11 +219,21 @@ def run_quality_gates(
     pr_approved_by: str | None = None,
 ) -> QualityGateRunSummary:
     """プロファイルに従い全品質ゲートを実行し、証跡付きレポートを保存する。"""
+    repo_root = repo_root.resolve()
     profile = load_project_profile(repo_root)
     run_id = uuid.uuid4().hex[:12]
-    artifacts_root = repo_root / normalize_rel_path(profile.paths.artifacts_dir)
-    run_dir = artifacts_root / "validations" / run_id
+    artifacts_root = ensure_within_repo(repo_root, profile.paths.artifacts_dir)
+    run_dir = ensure_within_repo(repo_root, artifacts_root / "validations" / run_id)
     run_dir.mkdir(parents=True, exist_ok=True)
+    # 中断時も前回の合格結果に戻らないよう、開始時点で今回の検証へ切り替える。
+    report_path = run_dir / "validation.json"
+    latest_ptr = ensure_within_repo(repo_root, run_dir.parent / "latest.json")
+    pointer = run_dir / "pointer.tmp"
+    pointer.write_text(
+        json.dumps({"run_id": run_id, "report_path": report_path.relative_to(repo_root).as_posix()}, indent=2) + "\n",
+        encoding="utf-8", newline="\n",
+    )
+    pointer.replace(latest_ptr)
 
     base_commit = get_head_commit(repo_root) if is_git_repo(repo_root) else None
     fingerprint_before = compute_workspace_fingerprint(repo_root)
@@ -227,6 +303,7 @@ def run_quality_gates(
         guard_res = check_protected_changes(
             repo_root,
             change_id=change_id,
+            require_applied=bool(strict and change_id and approval_file_path(repo_root, change_id, profile).is_file()),
             base_ref=base_ref,
             head_ref=head_ref,
             ci_mode=ci_mode,
@@ -253,13 +330,18 @@ def run_quality_gates(
         changed_paths = []
 
     # 4. 仕様整合性検証
-    spec_rep, _ = check_specs(repo_root, forbid_sample_in_official=profile.gates.fail_on_sample_in_official_specs)
+    spec_rep, _ = check_specs(
+        repo_root, forbid_sample_in_official=profile.gates.fail_on_sample_in_official_specs,
+        run_openspec_cli=profile.gates.require_openspec_cli,
+    )
     spec_json = run_dir / "spec-check.json"
     spec_json.write_text(spec_rep.model_dump_json(indent=2) + "\n", encoding="utf-8", newline="\n")
-    if spec_rep.checked_files == 0:
+    if spec_rep.checked_files == 0 and spec_rep.passed and not profile.gates.require_openspec_cli:
         add_gate("SpecGuard", "official-specs", "NOT_APPLICABLE", "正式仕様ファイルが未登録です。", [spec_json])
     else:
         err_msgs = [f"[{i.code}] {i.file_path}: {i.message}" for i in spec_rep.issues if i.severity == "error"]
+        if spec_rep.openspec_cli_status == "failed":
+            err_msgs.append(f"OpenSpec: {spec_rep.openspec_cli_message}")
         add_gate(
             "SpecGuard",
             "official-specs",
@@ -298,6 +380,7 @@ def run_quality_gates(
         "configured-build-runner",
         build_res.status,
         build_res.error_message or build_res.not_run_reason or "ビルド通過",
+        [repo_root / p for p in build_res.evidence_paths],
     )
 
     static_res = GenericCommandStaticAnalyzer(profile).run_static_analysis(repo_root, run_dir)
@@ -306,7 +389,21 @@ def run_quality_gates(
         "configured-static-analyzer",
         static_res.status,
         static_res.error_message or static_res.not_run_reason or "静的解析通過",
+        [repo_root / p for p in static_res.evidence_paths],
     )
+
+    if profile.commands.code_quality:
+        quality = GenericCommandCodeQualityAnalyzer(profile).measure_quality(repo_root, run_dir)
+        add_gate("CodeQualityGuard", "code_quality", quality.status, quality.error_message or "コード品質検査通過",
+                 [repo_root / p for p in quality.evidence_paths])
+    for name, command in (("schema_inspect", profile.commands.schema_inspect), ("db_verify", profile.commands.db_verify)):
+        if command:
+            result = run_safe_command(
+                repo_root, command, adapter_type="DataContract", adapter_name=name,
+                log_path=run_dir / f"{name}.log", timeout_seconds=profile.timeouts.command_seconds, profile=profile,
+            )
+            add_gate("DataContractGuard", name, result.status, result.error_message or "検証通過",
+                     [repo_root / p for p in result.evidence_paths])
 
     # 7. トレーサビリティ & テスト品質監査
     trace_rep = compute_traceability(repo_root)
@@ -375,9 +472,9 @@ def run_quality_gates(
 
     overall_ok = not any(g.status in ("FAIL", "BLOCKED", "NOT_RUN") for g in gates)
     executed_at = datetime.now(UTC).isoformat()
-    report_path = run_dir / "validation.json"
     payload: dict[str, Any] = {
         "ok": overall_ok,
+        "strict": strict,
         "run_id": run_id,
         "change_id": change_id,
         "base_commit": base_commit,
@@ -385,14 +482,9 @@ def run_quality_gates(
         "executed_at": executed_at,
         "gates": [g.model_dump() for g in gates],
     }
-    report_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
-
-    latest_ptr = artifacts_root / "validations" / "latest.json"
-    latest_ptr.write_text(
-        json.dumps({"run_id": run_id, "report_path": report_path.relative_to(repo_root).as_posix()}, indent=2) + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
+    temporary = run_dir / "validation.tmp"
+    temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    temporary.replace(report_path)
 
     return QualityGateRunSummary(
         ok=overall_ok,

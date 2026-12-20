@@ -32,6 +32,7 @@ from harness.adapters.agent_tools import TOOL_CAPABILITY_MATRIX, sync_all_tools
 from harness.adapters.command import GenericCommandTestRunner
 from harness.approval.guard import check_protected_changes
 from harness.approval.manager import (
+    approval_file_path,
     record_additional_approval,
     record_approval,
     snapshot_baseline,
@@ -48,6 +49,7 @@ from harness.core.config import (
 )
 from harness.core.git_ops import collect_git_attribution, get_head_commit, is_git_repo
 from harness.core.models import (
+    ApprovalRecord,
     ApprovalScreenshotChange,
     ApprovalSpecChange,
     ApprovalTestChange,
@@ -301,6 +303,8 @@ def route(
     console.print(f"[cyan]Skills ({len(res.skills)}):[/cyan] {', '.join(res.skills)}")
     console.print(f"[cyan]Templates ({len(res.templates)}):[/cyan] {', '.join(res.templates) or '-'}")
     console.print(f"[cyan]Context size:[/cyan] {res.total_chars} chars ({len(res.loaded_files)} files)")
+    if res.approval_instruction:
+        typer.echo(f"事前承認 ({', '.join(res.protected_paths) or '変更時'}): {res.approval_instruction}")
 
 
 @app.command()
@@ -405,6 +409,13 @@ def approval_snapshot(
         f"[green]SNAPSHOT RECORDED:[/green] {out_path.relative_to(root).as_posix()} "
         f"(base={rec.base_commit}, proposal_hash={rec.proposal_hash[:12]})"
     )
+    typer.echo("pending_approval — 変更案をユーザーに提示し、明示承認まで編集を停止してください。")
+
+
+def _confirm_scope(change_id: str, approver: str, scope: object) -> None:
+    typer.echo(json.dumps(scope, ensure_ascii=False, indent=2))
+    if not typer.confirm(f"{approver} さん、{change_id} の上記変更を承認しますか？", default=False):
+        raise typer.Abort()
 
 
 @approval_app.command("approve")
@@ -420,6 +431,16 @@ def approval_approve(
     """人間の明示承認（一括または部分承認）を記録しハッシュ固定する。"""
     root = (path or find_project_root()).resolve()
     try:
+        proposal = ApprovalRecord.model_validate_json(approval_file_path(root, change_id).read_bytes())
+        if source == "human_cli":
+            _confirm_scope(change_id, approver, {
+                **proposal.model_dump(mode="json", include={
+                    "change_reason", "spec_changes", "test_changes", "screenshot_changes", "allowed_extra_paths"
+                }),
+                "partial_paths": partial_path,
+            })
+        elif not note.strip():
+            raise ValueError("チャット・PRでの明示承認内容を --note に記録してください。")
         rec, out_path = record_approval(
             root,
             change_id,
@@ -427,6 +448,7 @@ def approval_approve(
             approval_source=source,
             approval_note=note,
             partial_paths=partial_path,
+            expected_proposal_hash=proposal.proposal_hash,
             signer=signer,
         )
     except Exception as exc:  # noqa: BLE001
@@ -450,6 +472,7 @@ def approval_approve_add(
     """実装中に判明した追加影響範囲について追加承認を記録する。"""
     root = (path or find_project_root()).resolve()
     try:
+        _confirm_scope(change_id, approver, {"extra_paths": extra_path, "reason": note})
         rec, out_path = record_additional_approval(
             root,
             change_id,
@@ -466,6 +489,7 @@ def approval_approve_add(
 
 @approval_app.command("check")
 def approval_check(
+    require_applied: bool = typer.Option(False, "--require-applied", help="承認した仕様・テストの実差分を必須にする"),
     change_id: str | None = typer.Option(None, "--change-id", help="変更ID"),
     base: str | None = typer.Option(None, "--base", help="比較基準コミット"),
     head: str | None = typer.Option(None, "--head", help="比較先コミット"),
@@ -478,9 +502,12 @@ def approval_check(
 ) -> None:
     """Git 差分と承認記録を照合し、未承認・範囲外変更やテスト劣化を検出する。"""
     root = (path or find_project_root()).resolve()
+    if require_applied and not change_id:
+        raise typer.BadParameter("--require-applied には --change-id が必要です。")
     res = check_protected_changes(
         root,
         change_id=change_id,
+        require_applied=require_applied,
         base_ref=base,
         head_ref=head,
         ci_mode=ci,
@@ -767,6 +794,9 @@ def workflow_start(
         console.print(f"[red]WORKFLOW START ERROR:[/red] {exc}")
         raise typer.Exit(code=1) from exc
     console.print(f"[green]WORKFLOW STARTED:[/green] {out.relative_to(root).as_posix()}")
+    protected = json.loads(out.read_bytes())["planned_protected_paths"]
+    if protected:
+        typer.echo(f"編集前に approval snapshot で変更案を保存し、ユーザーの明示承認を待ってください。対象: {', '.join(protected)}")
 
 
 @workflow_app.command("validate")

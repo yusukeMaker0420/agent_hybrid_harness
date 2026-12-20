@@ -47,7 +47,7 @@ from harness.core.models import (
     ProtectedPathsConfig,
     SpecFrontmatter,
 )
-from harness.core.paths import matches_any_glob, normalize_rel_path
+from harness.core.paths import ensure_within_repo, matches_any_glob, normalize_rel_path, sha256_file
 
 # === 多言語テスト劣化・ゲート緩和検出パターン ===
 
@@ -1143,12 +1143,38 @@ def _operation_matches(op_code: str, expected_op: str) -> bool:
     return {"A": "add", "M": "modify", "D": "delete", "R": "rename"}.get(op_code, "modify") == expected_op
 
 
+def _missing_writes(
+    root: Path, record: ApprovalRecord, profile: ProjectProfile, changed: list[str], *, working_tree: bool
+) -> list[GuardIssue]:
+    issues: list[GuardIssue] = []
+    proposed = {normalize_rel_path(item.path) for item in record.spec_changes}
+    proposed.update(normalize_rel_path(item.path) for item in record.test_changes)
+    proposed.update(
+        normalize_rel_path(path) for path in record.allowed_extra_paths
+        if not any(c in path for c in "*?[") and classify_protected_path(path, profile) in ("spec", "test")
+    )
+    for path in sorted(proposed.intersection(record.approved_paths)):
+        if path in changed:
+            if not working_tree:
+                continue
+            target = ensure_within_repo(root, path)
+            current = sha256_file(target) if target.is_file() else None
+            if current != record.protected_baseline_hashes.get(path):
+                continue
+        issues.append(GuardIssue(
+            code="APPROVED_CHANGE_NOT_APPLIED", path=path,
+            message="承認した仕様・テストの変更が反映されていません。",
+        ))
+    return issues
+
+
 # === メイン検証エントリ ===
 
 
 def check_protected_changes(
     repo_root: Path,
     *,
+    require_applied: bool = False,
     change_id: str | None = None,
     base_ref: str | None = None,
     head_ref: str | None = None,
@@ -1185,7 +1211,7 @@ def check_protected_changes(
         *(_inspect_profile_tampering(base_profile, current_profile) if base_profile is not None else []),
     ]
 
-    if not profile.approval_guard.enabled and not pre_issues:
+    if not profile.approval_guard.enabled and not pre_issues and not require_applied:
         return GuardCheckResult(ok=True)
 
     if profile.approval_guard.require_git_user_name and not (base_ref and head_ref) and not ci_mode:
@@ -1223,6 +1249,14 @@ def check_protected_changes(
         for rel_path in sorted(changed_entries)
         if classify_protected_path(rel_path, profile) in ("spec", "test", "screenshot", "gate", "guard")
     ]
+
+    if require_applied:
+        if record is None or record.change_id != change_id:
+            pre_issues.append(GuardIssue(code="MISSING_APPROVAL", path=".", message="承認記録がありません。"))
+        else:
+            pre_issues.extend(_missing_writes(repo_root, record, profile, protected_changes, working_tree=not head_ref))
+            if not protected_changes:
+                pre_issues.extend(verify_approval_record_integrity(record, profile))
 
     if not protected_changes:
         return GuardCheckResult(

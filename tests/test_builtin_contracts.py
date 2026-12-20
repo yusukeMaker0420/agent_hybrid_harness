@@ -227,11 +227,11 @@ def test_release_rejects_wrong_review_and_invalid_reports(project: Path) -> None
     assert not evaluate_phase_gate(project, "ship", cid).ok
     review.workflow = "standard"
     path.write_text(review.model_dump_json())
-    assert evaluate_phase_gate(project, "ship", cid).ok
+    assert any("品質ゲート未実行" in e for e in evaluate_phase_gate(project, "ship", cid).errors)
     report = project / "artifacts/reports/spec-sync-latest.json"
     report.parent.mkdir(parents=True)
     report.write_bytes(b"{")
-    assert not evaluate_phase_gate(project, "ship", cid).ok
+    assert any("不正" in e for e in evaluate_phase_gate(project, "ship", cid).errors)
     report.write_bytes(b'{"ok":true,"review_candidates":[]}')
     pointer = project / "artifacts/validations/latest.json"
     pointer.parent.mkdir(parents=True)

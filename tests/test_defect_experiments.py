@@ -353,6 +353,9 @@ def test_experiment_self_approval_guard_tampering_and_spec_sync_review_gate(tmp_
         }
     )
     vfile.write_text(verdict_done.model_dump_json(), encoding="utf-8")
+    assert not evaluate_phase_gate(repo, "validate", cid).ok
+    verified = run_quality_gates(repo, strict=True, change_id=cid, run_tests=True)
+    assert verified.ok, verified.blocking_gates
     assert evaluate_phase_gate(repo, "validate", cid).ok
 
 

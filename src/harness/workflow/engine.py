@@ -34,6 +34,7 @@ from harness.core.models import PhaseGateState, WorkflowRoute
 from harness.core.paths import ensure_within_repo, normalize_rel_path
 from harness.validation.quality_gate import (
     compute_workspace_fingerprint,
+    latest_report_path,
     run_quality_gates,
     verify_report_freshness,
 )
@@ -172,11 +173,13 @@ def inspect_resume_state(repo_root: Path, change_id: str) -> dict[str, Any]:
     latest_ptr = repo_root / normalize_rel_path(profile.paths.artifacts_dir) / "validations" / "latest.json"
     freshness_issues: list[str] = []
     if latest_ptr.is_file():
-        latest_meta = json.loads(latest_ptr.read_text(encoding="utf-8"))
-        rep_path = repo_root / latest_meta["report_path"]
-        freshness_issues = verify_report_freshness(
-            repo_root, rep_path, max_age_hours=profile.gates.evidence_max_age_hours
-        )
+        try:
+            rep_path = latest_report_path(repo_root, latest_ptr.parent.parent)
+            freshness_issues = verify_report_freshness(
+                repo_root, rep_path, change_id=change_id, max_age_hours=profile.gates.evidence_max_age_hours
+            )
+        except (OSError, ValueError) as exc:
+            freshness_issues = [str(exc)]
     else:
         freshness_issues = ["品質ゲート検証がまだ実行されていません。"]
 
@@ -186,7 +189,7 @@ def inspect_resume_state(repo_root: Path, change_id: str) -> dict[str, Any]:
     elif not phase_res.ok:
         next_action = "再開ゲートエラーを解消してください。"
     elif freshness_issues:
-        next_action = "作業再開後に `guarded-harness validate --strict` で最新の品質ゲートを実行してください。"
+        next_action = f"作業再開後に `guarded-harness validate --strict --change-id {change_id}` で最新の品質ゲートを実行してください。"
 
     return {
         "change_id": change_id,
@@ -224,10 +227,9 @@ def finish_workflow(repo_root: Path, change_id: str) -> dict[str, Any]:
     latest_ptr = repo_root / normalize_rel_path(profile.paths.artifacts_dir) / "validations" / "latest.json"
     if not latest_ptr.is_file():
         raise ValueError("品質ゲート検証結果がありません。先に `validate --strict` を実行してください。")
-    latest_meta = json.loads(latest_ptr.read_text(encoding="utf-8"))
-    report_path = repo_root / latest_meta["report_path"]
+    report_path = latest_report_path(repo_root, latest_ptr.parent.parent)
     freshness = verify_report_freshness(
-        repo_root, report_path, max_age_hours=profile.gates.evidence_max_age_hours
+        repo_root, report_path, change_id=change_id, max_age_hours=profile.gates.evidence_max_age_hours
     )
     if freshness:
         raise ValueError("; ".join(freshness))

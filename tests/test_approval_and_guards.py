@@ -481,3 +481,87 @@ last_change_id: chk2-only
     codes = {i.code for i in res_test_bad.issues}
     assert "OUT_OF_APPROVAL_SCOPE" in codes
     assert "EXPECTATION_WEAKENED" in codes
+
+
+def test_route_selects_approval_before_writes(tmp_path: Path) -> None:
+    from harness.workflow.router import resolve_context_route
+
+    for prompt, paths in [("テストを追加", []), ("仕様書を修正", []), ("文言修正", ["tests/test_app.py"])]:
+        route = resolve_context_route(tmp_path, prompt=prompt, paths=paths)
+        assert "change-approval-batch" in route.skills
+        assert route.protected_paths == paths
+        assert "snapshot" in route.approval_instruction
+    assert not resolve_context_route(tmp_path, prompt="コメント修正", paths=["src/app.py"]).approval_instruction
+
+
+def test_cli_pending_confirmation_and_actual_write(tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from harness.cli.main import app
+
+    repo = _init_git_repo(tmp_path)
+    proposal = repo / "proposal.json"
+    proposal.write_text(json.dumps({"test_changes": [{
+        "spec_id": "SPEC-001", "test_id": "test_app::test_add", "path": "tests/test_app.py",
+        "after_expectation": "2 + 2 == 4",
+    }]}), encoding="utf-8")
+    args = ["--path", str(repo), "--change-id", "write-check"]
+    runner = CliRunner()
+    snapshot = runner.invoke(app, ["approval", "snapshot", *args, "--proposal-json", str(proposal)])
+    assert snapshot.exit_code == 0, snapshot.output
+    record = repo / "openspec/changes/write-check/approval.json"
+    pending = record.read_bytes()
+    assert json.loads(pending)["status"] == "pending_approval"
+    approve = ["approval", "approve", *args, "--approver", "Human Reviewer"]
+    declined = runner.invoke(app, approve, input="n\n")
+    assert declined.exit_code != 0 and "tests/test_app.py" in declined.output
+    assert record.read_bytes() == pending
+    accepted = runner.invoke(app, approve, input="y\n")
+    assert accepted.exit_code == 0, accepted.output
+    assert json.loads(record.read_bytes())["status"] == "approved"
+    check = ["approval", "check", *args, "--require-applied"]
+    missing = runner.invoke(app, check)
+    assert missing.exit_code != 0 and "APPROVED_CHANGE_NOT_APPLIED" in missing.output, missing.output
+    target = repo / "tests/test_app.py"
+    target.write_text(target.read_text().replace("1 + 1 == 2", "2 + 2 == 4"), encoding="utf-8")
+    applied = runner.invoke(app, check)
+    assert applied.exit_code == 0, applied.output
+
+
+def test_existing_dirty_test_is_not_a_new_write(tmp_path: Path) -> None:
+    repo = _init_git_repo(tmp_path)
+    target = repo / "tests/test_app.py"
+    target.write_text(target.read_text().replace("1 + 1 == 2", "2 + 2 == 4"), encoding="utf-8")
+    snapshot_baseline(
+        repo, "already-dirty",
+        spec_changes=[ApprovalSpecChange(spec_id="SPEC-001", path="openspec/specs/core/spec.md")],
+        test_changes=[ApprovalTestChange(spec_id="SPEC-001", test_id="test_add", path="tests/test_app.py")],
+    )
+    record_approval(repo, "already-dirty", approver="Human Reviewer")
+    result = check_protected_changes(repo, change_id="already-dirty", require_applied=True)
+    assert not result.ok
+    assert {i.path for i in result.issues if i.code == "APPROVED_CHANGE_NOT_APPLIED"} == {
+        "tests/test_app.py", "openspec/specs/core/spec.md",
+    }
+
+
+def test_planned_test_requires_approval_before_first_edit(tmp_path: Path) -> None:
+    from harness.workflow.engine import start_workflow
+    from harness.workflow.phase_gate import evaluate_phase_gate
+
+    repo = _init_git_repo(tmp_path)
+    start_workflow(repo, "planned", issue="test", planned_paths=["tests/test_app.py"])
+    folder = repo / "openspec/changes/planned"
+    folder.mkdir(parents=True)
+    for name in ("proposal.md", "design.md", "tasks.md"):
+        (folder / name).write_text("Plan", encoding="utf-8")
+    gate = evaluate_phase_gate(repo, "approval", "planned")
+    assert not gate.ok and any("tests/test_app.py" in error for error in gate.errors)
+    snapshot_baseline(repo, "planned", test_changes=[
+        ApprovalTestChange(spec_id="SPEC-001", test_id="test_add", path="tests/test_app.py")
+    ])
+    assert not evaluate_phase_gate(repo, "approval", "planned").ok
+    record_approval(repo, "planned", approver="Human Reviewer")
+    assert evaluate_phase_gate(repo, "approval", "planned").ok
+    build = evaluate_phase_gate(repo, "build", "planned")
+    assert any("APPROVED_CHANGE_NOT_APPLIED" in error for error in build.errors)

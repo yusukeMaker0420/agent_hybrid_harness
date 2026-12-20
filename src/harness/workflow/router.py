@@ -17,7 +17,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from harness.core.config import harness_package_root, load_workflows, load_yaml_file
+from harness.approval.guard import classify_protected_path
+from harness.core.config import (
+    harness_package_root,
+    load_project_profile,
+    load_workflows,
+    load_yaml_file,
+)
 from harness.core.models import WorkflowRoute
 from harness.core.paths import normalize_rel_path
 
@@ -33,6 +39,8 @@ class ContextRouteResult:
     skills: list[str]
     templates: list[str]
     roles: list[str]
+    protected_paths: list[str] = field(default_factory=list)
+    approval_instruction: str = ""
     loaded_files: list[str] = field(default_factory=list)
     total_chars: int = 0
     total_bytes: int = 0
@@ -46,6 +54,8 @@ class ContextRouteResult:
             "skills": self.skills,
             "templates": self.templates,
             "roles": self.roles,
+            "protected_paths": self.protected_paths,
+            "approval_instruction": self.approval_instruction,
             "loaded_files": self.loaded_files,
             "total_chars": self.total_chars,
             "total_bytes": self.total_bytes,
@@ -215,6 +225,22 @@ def resolve_context_route(
         _add(matched_domains, "development")
         _add(selected_rules, str(domains_cfg["development"].get("rule", "")))
 
+    profile = load_project_profile(repo_root)
+    protected = [p for p in norm_paths if classify_protected_path(p, profile) not in (None, "generated")]
+    instruction = ""
+    if protected or stage == "batch_approval" or any(
+        word in lower_prompt for word in ("テスト", "仕様", "契約", "test", "spec", "tdd", "回帰", "スクリーンショット")
+    ):
+        _add(selected_skills, "change-approval-batch")
+        _add(selected_rules, ".harness/rules/pr-change-management.md")
+        _add(selected_templates, ".harness/templates/batch-approval-request.md")
+        instruction = (
+            "保護対象を変更する場合は編集前に guarded-harness approval snapshot --change-id <ID> "
+            "--proposal-json <提案JSON> で保存し、変更前後と理由をユーザーに提示して明示承認を待つ。"
+            "承認を記録後、対象ファイルを実際に編集し、guarded-harness approval check "
+            "--change-id <ID> --require-applied で差分を確認する。"
+        )
+
     # 依存ルールの推移的解決
     rule_to_dom = {str(d.get("rule", "")): name for name, d in domains_cfg.items()}
     queue = list(selected_rules)
@@ -263,6 +289,8 @@ def resolve_context_route(
         skills=selected_skills,
         templates=selected_templates,
         roles=selected_roles,
+        protected_paths=protected,
+        approval_instruction=instruction,
         loaded_files=loaded_files,
         total_chars=total_chars,
         total_bytes=total_bytes,

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from harness.adapters.command import parse_json_test_report, parse_junit_xml
+from harness.adapters.command import parse_json_test_report, parse_junit_xml, parse_nunit_xml
 from harness.core.config import load_models_config, resolve_role_model
 from harness.core.models import PhaseGateState, ValidationVerdict
 from harness.core.profile_detector import detect_project_profile
@@ -30,7 +30,7 @@ from harness.workflow.phase_gate import (
 from harness.workflow.router import classify_workflow
 
 
-def _init_min_repo(tmp_path: Path) -> Path:
+def _init_min_repo(tmp_path: Path, *, with_tests: bool = False) -> Path:
     repo = tmp_path / "wf_repo"
     repo.mkdir()
     subprocess.run(["git", "init"], cwd=str(repo), check=True, capture_output=True)
@@ -51,6 +51,13 @@ gates:
         encoding="utf-8",
     )
     (repo / "src").mkdir()
+    if with_tests:
+        with (repo / "harness.yaml").open("a", encoding="utf-8") as config:
+            config.write('commands:\n  test: ["{python}", "-m", "unittest", "checks.py"]\n')
+        (repo / "checks.py").write_text(
+            "import unittest\nclass Check(unittest.TestCase):\n    def test_sum(self): self.assertEqual(1+1, 2)\n",
+            encoding="utf-8",
+        )
     (repo / "src" / "main.py").write_text("print('ok')\n", encoding="utf-8")
     subprocess.run(["git", "add", "."], cwd=str(repo), check=True, capture_output=True)
     subprocess.run(["git", "commit", "-m", "init"], cwd=str(repo), check=True, capture_output=True)
@@ -69,7 +76,7 @@ def test_five_route_classification(tmp_path: Path) -> None:
 
 def test_phase_gate_normal_and_missing_steps_and_self_review(tmp_path: Path) -> None:
     """必須工程省略、SKIPPED判定、自己承認レビューを拒否し、独立PASS判定で通過すること。"""
-    repo = _init_min_repo(tmp_path)
+    repo = _init_min_repo(tmp_path, with_tests=True)
     cid = "add-feature"
 
     # plan 成果物欠落は FAIL
@@ -115,7 +122,13 @@ def test_phase_gate_normal_and_missing_steps_and_self_review(tmp_path: Path) -> 
     # 独立レビュー PASS + 証跡ありで通過
     pass_verdict = self_verdict.model_copy(update={"reviewer_id": "rev-1", "verdict": "PASS"})
     vfile.write_text(pass_verdict.model_dump_json(indent=2), encoding="utf-8")
+    assert not evaluate_phase_gate(repo, "ship", cid).ok
+    summary = run_quality_gates(repo, change_id=cid)
+    assert summary.ok, summary.blocking_gates
     assert evaluate_phase_gate(repo, "ship", cid).ok
+    assert verify_report_freshness(repo, summary.report_path, change_id="different")
+    (summary.report_path.parent / "test-run.log").write_text("changed", encoding="utf-8")
+    assert not evaluate_phase_gate(repo, "ship", cid).ok
 
 
 def test_repair_limits_same_issue_and_total(tmp_path: Path) -> None:
@@ -154,7 +167,7 @@ def test_zero_tests_missing_results_and_stale_validation_rejected(tmp_path: Path
     rep_data = json.loads(summary.report_path.read_text(encoding="utf-8"))
     rep_data["ok"] = True
     summary.report_path.write_text(json.dumps(rep_data), encoding="utf-8")
-    assert verify_report_freshness(repo, summary.report_path) == []
+    assert any("TestExecutionGuard" in e for e in verify_report_freshness(repo, summary.report_path))
 
     (repo / "src" / "main.py").write_text("print('modified')\n", encoding="utf-8")
     stale_errs = verify_report_freshness(repo, summary.report_path)
@@ -208,3 +221,60 @@ def test_models_config_local_override_and_profile_detection(tmp_path: Path) -> N
     local_cfg.write_text("roles:\n  reviewer:\n    model_override: local-verified-reviewer\n", encoding="utf-8")
     mcfg2 = load_models_config(repo)
     assert resolve_role_model(mcfg2, "reviewer")["resolved_model"] == "local-verified-reviewer"
+
+@pytest.mark.parametrize("value", [-1, True, "bad", 1.5, None])
+def test_invalid_result_counts_are_rejected(tmp_path: Path, value: object) -> None:
+    report = tmp_path / "result.json"
+    report.write_text(json.dumps({"total": value, "passed": value}), encoding="utf-8")
+    assert not parse_json_test_report(report)[0]
+
+
+def test_xml_rejects_contradictory_and_malformed_results(tmp_path: Path) -> None:
+    report = tmp_path / "results.xml"
+    report.write_text('<testsuite failures="1"><testcase/></testsuite>', encoding="utf-8")
+    assert not parse_junit_xml(report)[0]
+    for total in ("1", "invalid"):
+        report.write_text(
+            f'<test-run total="{total}" passed="1" failed="0"><test-case result="Failed"/></test-run>',
+            encoding="utf-8",
+        )
+        assert not parse_nunit_xml(report)[0]
+
+
+def test_exit_zero_and_configured_commands(tmp_path: Path) -> None:
+    (tmp_path / "harness.yaml").write_text(
+        'schema_version: 1\nproject: {name: demo, type: cli, languages: [python]}\n'
+        'commands:\n  test: ["{python}", "empty.py"]\n  code_quality: ["{python}", "fail.py"]\n'
+        '  schema_inspect: ["{python}", "empty.py"]\n  db_verify: ["{python}", "fail.py"]\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "empty.py").write_text("print('0 passed')", encoding="utf-8")
+    (tmp_path / "fail.py").write_text("raise SystemExit(1)", encoding="utf-8")
+    result = run_quality_gates(tmp_path)
+    assert not result.ok
+    statuses = {g.target: g.status for g in result.gates}
+    assert statuses["configured-test-runner"] == "FAIL"
+    assert statuses["code_quality"] == statuses["db_verify"] == "FAIL"
+    assert statuses["schema_inspect"] == "PASS"
+
+
+def test_interrupted_run_invalidates_previous_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from harness.reporting.quality_report import generate_quality_report
+    from harness.validation.quality_gate import latest_report_path
+
+    repo = _init_min_repo(tmp_path, with_tests=True)
+    passed = run_quality_gates(repo, change_id="interrupted")
+    assert passed.ok
+    assert latest_report_path(repo, repo / "artifacts") == passed.report_path
+
+    def interrupt(root: Path) -> str:
+        raise InterruptedError("stopped")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("harness.validation.quality_gate.compute_workspace_fingerprint", interrupt)
+        with pytest.raises(InterruptedError):
+            run_quality_gates(repo, change_id="interrupted")
+    interrupted = latest_report_path(repo, repo / "artifacts")
+    assert interrupted != passed.report_path
+    assert verify_report_freshness(repo, interrupted)
+    assert generate_quality_report(repo)[2]["latest_validation"]["ok"] is False

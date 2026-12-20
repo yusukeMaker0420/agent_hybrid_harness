@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -33,7 +34,7 @@ def parse_junit_xml(xml_path: Path) -> tuple[bool, int, int, int, int, str]:
         return False, 0, 0, 0, 0, f"テスト結果 XML が存在しません: {xml_path}"
     try:
         root = ET.parse(xml_path).getroot()
-    except ET.ParseError as exc:
+    except (ET.ParseError, OSError, LookupError) as exc:
         return False, 0, 0, 0, 0, f"JUnit XML 解析エラー: {exc}"
 
     if root.tag not in {"testsuite", "testsuites"}:
@@ -49,6 +50,12 @@ def parse_junit_xml(xml_path: Path) -> tuple[bool, int, int, int, int, str]:
         elif tc.find("skipped") is not None:
             skipped += 1
     passed = total - failed - skipped
+    for suite in [*root.iter("testsuites"), *root.iter("testsuite")]:
+        if "tests" in suite.attrib and suite.get("tests") != str(sum(1 for _ in suite.iter("testcase"))):
+            return False, total, passed, failed, skipped, "JUnit 集計とテストケース件数が一致しません。"
+        for key in ("errors", "failures", "skipped", "disabled"):
+            if suite.get(key, "0") != "0":
+                return False, total, passed, failed, skipped, f"JUnit 集計に未通過があります: {key}={suite.get(key)}"
 
     if total == 0:
         return False, 0, 0, 0, 0, "実行されたテストが 0 件のため不合格と判定しました。"
@@ -65,10 +72,13 @@ def parse_nunit_xml(xml_path: Path) -> tuple[bool, int, int, int, int, str]:
         return False, 0, 0, 0, 0, f"NUnit XML が存在しません: {xml_path}"
     try:
         root = ET.parse(xml_path).getroot()
-    except ET.ParseError as exc:
+    except (ET.ParseError, OSError, LookupError) as exc:
         return False, 0, 0, 0, 0, f"NUnit XML 解析エラー: {exc}"
 
     cases = list(root.iter("test-case"))
+    keys = ("total", "passed", "failed", "skipped", "inconclusive")
+    if any(not re.fullmatch(r"[0-9]{1,18}", root.get(key, "0")) for key in keys):
+        return False, 0, 0, 0, 0, "NUnit の件数が不正です。"
     total = int(root.attrib.get("total", len(cases)))
     passed = int(root.attrib.get("passed", sum(1 for c in cases if c.attrib.get("result") == "Passed")))
     failed = int(root.attrib.get("failed", sum(1 for c in cases if c.attrib.get("result") == "Failed")))
@@ -79,7 +89,8 @@ def parse_nunit_xml(xml_path: Path) -> tuple[bool, int, int, int, int, str]:
 
     if total == 0 or len(cases) == 0:
         return False, 0, 0, 0, 0, "実行されたテストが 0 件のため不合格と判定しました。"
-    if failed > 0 or inconclusive > 0 or skipped > 0 or passed != total:
+    if (failed or inconclusive or skipped or passed != total or total != len(cases)
+            or root.get("result", "Passed") != "Passed" or any(c.get("result") != "Passed" for c in cases)):
         return (
             False,
             total,
@@ -102,10 +113,16 @@ def parse_json_test_report(json_path: Path) -> tuple[bool, int, int, int, int, s
     if not isinstance(data, dict):
         return False, 0, 0, 0, 0, "JSON テスト結果がオブジェクト形式ではありません。"
 
-    total = int(data.get("total") or data.get("numTotalTests") or 0)
-    passed = int(data.get("passed") or data.get("numPassedTests") or 0)
-    failed = int(data.get("failed") or data.get("numFailedTests") or 0)
-    skipped = int(data.get("skipped") or data.get("numPendingTests") or 0)
+    counts: list[int] = []
+    for key, alias in (("total", "numTotalTests"), ("passed", "numPassedTests"),
+                       ("failed", "numFailedTests"), ("skipped", "numPendingTests")):
+        values = [data[k] for k in (key, alias) if k in data]
+        if any(type(v) is not int or v < 0 or v != values[0] for v in values):
+            return False, 0, 0, 0, 0, f"JSON のテスト件数が不正です: {key}"
+        counts.append(values[0] if values else 0)
+    total, passed, failed, skipped = counts
+    if data.get("success", True) is not True or data.get("numFailedTestSuites", 0):
+        return False, total, passed, failed, skipped, "JSON に失敗したテストスイートがあります。"
 
     if total == 0:
         return False, 0, 0, 0, 0, "実行されたテストが 0 件のため不合格と判定しました。"
@@ -251,7 +268,7 @@ class GenericCommandTestRunner:
         # 古い結果ファイルの再利用を防止するため実行前に既存結果ファイルを削除
         results_rel = self.profile.commands.test_results_path
         results_file: Path | None = None
-        if results_rel:
+        if results_rel and self.profile.commands.test_results_format != "exit_code":
             results_file = ensure_within_repo(repo_root, results_rel, forbid_symlinks=True)
             results_file.parent.mkdir(parents=True, exist_ok=True)
             if results_file.is_file():
@@ -299,10 +316,28 @@ class GenericCommandTestRunner:
                 res.error_message = msg or res.error_message
             else:
                 res.status = "PASS"
-        else:
-            # exit_code のみの場合はログから件数ヒントが取れなくても 0件偽装しないよう注意情報を付与
-            if res.status == "PASS":
-                res.details["result_mode"] = "exit_code_only"
+        elif res.status == "PASS":
+            res.details["result_mode"] = "exit_code_only"
+            output = re.sub(r"\x1b\[[0-9;]*m", "", log_path.read_text(encoding="utf-8"))
+            counts = re.findall(
+                r"(?im)^[ \t]*(?:Tests:?[ \t]+|test result: ok\.[ \t]+|[= ]*)(\d{1,12}) passed\b", output
+            )
+            counts.extend(re.findall(r"(?im)^[#ℹ] pass (\d{1,12})$", output))
+            counts.extend(re.findall(r"(?m)^Ran (\d{1,12}) tests? in ", output))
+            counts.extend(re.findall(r"(?m)^OK \((\d{1,12}) tests?,", output))
+            counts.extend("1" for _ in re.finditer(r"(?m)^--- PASS: Test", output))
+            res.passed_count = res.total_count = sum(map(int, counts))
+            if re.search(
+                r"(?im)\b[1-9]\d* (?:failed|skipped|ignored|errors?)\b|^[#ℹ] (?:fail|skipped|cancelled|todo) [1-9]"
+                r"|^--- SKIP: |^OK \(.*skipped=[1-9]", output,
+            ):
+                res.status = "FAIL"
+                res.exit_code = 1
+                res.error_message = "テストログに失敗またはスキップが含まれます。"
+            elif self.profile.gates.fail_on_zero_tests and not res.total_count:
+                res.status = "FAIL"
+                res.exit_code = 1
+                res.error_message = "合格テストが0件、または件数を確認できません。JUnit、NUnit、JSON の結果を設定してください。"
         return res
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -26,7 +27,7 @@ from harness.core.models import (
     WorkflowPhase,
 )
 from harness.core.paths import ensure_within_repo
-from harness.validation.quality_gate import compute_workspace_fingerprint
+from harness.validation.quality_gate import latest_report_path, verify_report_freshness
 
 
 @dataclass
@@ -124,14 +125,6 @@ def record_repair_attempt(
     return attempt
 
 
-class _Latest(BaseModel):
-    report_path: str
-
-
-class _Validation(BaseModel):
-    workspace_fingerprint: str
-
-
 class _Sync(BaseModel):
     ok: StrictBool
     review_candidates: list[object]
@@ -141,14 +134,15 @@ def _review_reports(root: Path, base: Path, review: ValidationVerdict) -> Iterat
     latest = ensure_within_repo(root, base / "validations/latest.json")
     sync = ensure_within_repo(root, base / "reports/spec-sync-latest.json")
     if latest.exists():
-        pointer = _Latest.model_validate_json(latest.read_bytes())
-        file = ensure_within_repo(root, pointer.report_path, must_exist=True)
-        result = _Validation.model_validate_json(file.read_bytes())
-        if result.workspace_fingerprint != compute_workspace_fingerprint(root):
-            yield "STALE_VALIDATION_RESULT: 作業内容が変わりました。再検証してください。"
+        file = latest_report_path(root, base)
+        yield from verify_report_freshness(
+            root, file, change_id=review.change_id, max_age_hours=load_project_profile(root).gates.evidence_max_age_hours
+        )
         run_sync = ensure_within_repo(root, file.with_name("spec-sync.json"))
         if run_sync.exists():
             sync = run_sync
+    else:
+        yield "品質ゲート未実行です。変更 ID を指定して validate --strict を実行してください。"
     if not sync.exists():
         return
     report = _Sync.model_validate_json(sync.read_bytes())
@@ -212,17 +206,32 @@ def _evaluate(root: Path, cid: str, phase: WorkflowPhase, warnings: list[str]) -
         return
 
     record = approval_file_path(root, cid, config)
+    plan = ensure_within_repo(root, _artifacts(root, config) / "workflows" / cid / "baseline.json")
+    planned: set[str] = set()
+    if plan.is_file():
+        data = json.loads(plan.read_bytes())
+        if not isinstance(data, dict) or data.get("change_id") != cid:
+            raise ValueError("変更計画の ID が一致しません。")
+        paths = data["planned_protected_paths"]
+        if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
+            raise ValueError("保護対象の予定パスが不正です。")
+        planned.update(paths)
     if record.exists():
         approval = ApprovalRecord.model_validate_json(record.read_bytes())
         for issue in verify_approval_record_integrity(approval, config):
             yield f"[{issue.code}] {issue.path}: {issue.message}"
+        planned.difference_update(approval.approved_paths, approval.rejected_paths)
+    if planned:
+        yield f"編集前にユーザーの承認が必要です。未確認の変更予定: {', '.join(sorted(planned))}"
 
     file = state_file_path(root, cid)
     state = _read_state(file, cid) if file.exists() else None
     tests_changed = False
     if is_git_repo(root):
         baseline = state.base_commit if state else None
-        changes = check_protected_changes(root, change_id=cid, base_ref=baseline)
+        changes = check_protected_changes(
+            root, change_id=cid, base_ref=baseline, require_applied=required.completed and record.exists()
+        )
         if not changes.ok:
             yield from changes.errors or ["保護対象の承認を確認できません。"]
         tests_changed = any(

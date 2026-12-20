@@ -242,6 +242,7 @@ def record_approval(
     approval_note: str = "",
     approved_at: str | None = None,
     partial_paths: list[str] | None = None,
+    expected_proposal_hash: str | None = None,
     signer: str | None = None,
 ) -> tuple[ApprovalRecord, Path]:
     """人間の明示的な一括承認（または部分承認）を記録し、承認範囲とハッシュを固定する。
@@ -255,6 +256,8 @@ def record_approval(
         raise FileNotFoundError(f"承認前の提案スナップショットが存在しません: {path}")
 
     record = ApprovalRecord.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    if expected_proposal_hash is not None and record.proposal_hash != expected_proposal_hash:
+        raise ValueError("確認中に提案が変更されました。再確認してください。")
     if record.proposal_hash != compute_proposal_hash(record):
         raise ValueError("APPROVAL_TAMPERED: 承認前に提案内容ハッシュが改変されています。")
 

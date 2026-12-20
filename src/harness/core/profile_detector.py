@@ -137,7 +137,7 @@ def detect_project_profile(project_root: Path) -> DetectionReport:
         languages.append("go")
         signals.append("Go module detected (go.mod)")
         if not test_cmd:
-            test_cmd = ["go", "test", "./..."]
+            test_cmd = ["go", "test", "-v", "./..."]
         if not build_cmd:
             build_cmd = ["go", "build", "./..."]
         if project_type == "other":
