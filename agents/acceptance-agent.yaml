@@ -26,8 +26,9 @@ editable_paths:
 forbidden_paths:
   - src/
   - tests/
-  - openspec/specs/
+  - docs/specs/
   - docs/screens/
+  - docs/contracts/
   - harness.yaml
 forbidden_actions:
   - 正式仕様・実装・テスト期待値・合格基準の変更や緩和

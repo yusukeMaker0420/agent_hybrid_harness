@@ -146,6 +146,8 @@ Shared defaults live in `profiles/models.default.yaml` (using `tool_default` so 
 ### 6. Project Profile (`harness.yaml`)
 Validated against `schemas/project-profile.schema.json`. Declare `commands.test`, `commands.test_results_format`, `project.has_ui`, `project.has_database`, `project.has_api`, and `protected_paths`.
 
+All specification-related files default under `docs/` (`docs/specs/`, `docs/changes/`, `docs/screens/`, `docs/contracts/`, and `docs/overview/`). Projects using the optional OpenSpec CLI or keeping an existing layout can explicitly set `paths.*` in `harness.yaml` (e.g., `openspec/specs`, `openspec/changes`).
+
 ### 7. Update & Uninstall
 ```bash
 # Preview and apply updates (preserves harness.yaml, models.local.yaml, specs, tests)

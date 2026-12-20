@@ -6,8 +6,8 @@ skills. Python packages are resolved separately by the installer. See
 pyproject.toml for the requested packages and integrations/ for review notes.
 
 Optional interoperability
-  OpenSpec CLI (MIT), installed separately. Its directory layout is supported
-  without running the CLI. See integrations/licenses/openspec-MIT.txt.
+  OpenSpec CLI (MIT), installed separately. Its directory layout is optionally
+  supported via harness.yaml paths.* without running the CLI. See integrations/licenses/openspec-MIT.txt.
   MkDocs Material (MIT), installed via the docs or full extra.
   Mermaid (MIT), loaded by the browser only if CDN rendering is enabled.
 

@@ -2,7 +2,7 @@
 
 @file src/harness/validation/contract_validator.py
 @description 参照元の deterministic_checks から汎用データ契約検証を抽出し、
-    操作別データ連携マトリクス（`contracts/data-mapping.yaml`）に基づく項目欠落・
+    操作別データ連携マトリクス（既定 `docs/contracts/data-mapping.yaml`）に基づく項目欠落・
     型不一致・必須/NULL/デフォルト不整合、および破壊的SQLマイグレーション候補を検出する。
 
 Why:
@@ -28,7 +28,17 @@ from harness.core.paths import ensure_within_repo, normalize_rel_path
 
 CheckStatus = Literal["PASS", "FAIL", "BLOCKED", "NOT_APPLICABLE"]
 ContractFinding = tuple[str, CheckStatus, str, list[Path]]
-CONTRACT_MATRIX_REL = "contracts/data-mapping.yaml"
+CONTRACT_MATRIX_REL = "docs/contracts/data-mapping.yaml"
+
+
+def contract_matrix_rel(contracts_dir: str) -> str:
+    """contracts_dir 設定に応じた data-mapping.yaml の相対パスを返す。
+
+    Why:
+        既定を docs/contracts/ へ統一しつつ、既存プロジェクトで contracts_dir を
+        ルート contracts/ 等へ明示設定している場合も同じ検証ロジックで参照できるようにするため。
+    """
+    return f"{normalize_rel_path(contracts_dir).rstrip('/')}/data-mapping.yaml"
 
 
 class ContractSide(BaseModel):
@@ -222,9 +232,10 @@ def run_contract_checks(repo_root: Path, changed_paths: list[str] | None = None)
         if re.search(r"\b(?:DROP\s+(?:TABLE|COLUMN)|TRUNCATE|DELETE\s+FROM)\b", text, re.I):
             findings.append((rel, "BLOCKED", "破壊的マイグレーション候補を検出しました。影響確認とDB結合テストが必要です。", [target]))
 
-    matrix_path = repo_root / CONTRACT_MATRIX_REL
+    matrix_rel = contract_matrix_rel(contracts_dir)
+    matrix_path = repo_root / matrix_rel
     if not matrix_path.is_file():
-        return findings + [("データ連携マトリクス", "BLOCKED", f"{CONTRACT_MATRIX_REL} が存在しません。", [])]
+        return findings + [("データ連携マトリクス", "BLOCKED", f"{matrix_rel} が存在しません。", [])]
 
     try:
         operations = ContractMatrix.model_validate(

@@ -121,7 +121,13 @@ def classify_workflow(
             ["認証", "認可", "権限", "テナント", "db", "データベース", "マイグレーション", "データ移行", "外部連携", "破壊的", "スキーマ", "トランザクション"],
         )
     ]
-    strict_paths = [str(p) for p in strict_cfg.get("trigger_paths", ["contracts/", "db/migrations/", "db/", ".github/"])]
+    profile = load_project_profile(repo_root)
+    contracts_prefix = normalize_rel_path(profile.paths.contracts_dir).rstrip("/") + "/"
+    strict_paths = [
+        str(p) for p in strict_cfg.get("trigger_paths", ["docs/contracts/", "db/migrations/", "db/", ".github/"])
+    ]
+    if contracts_prefix not in strict_paths:
+        strict_paths.append(contracts_prefix)
     if any(kw in lower_prompt for kw in strict_kw) or _matches_any_path(norm_paths, strict_paths):
         return "strict"
 
@@ -258,7 +264,15 @@ def resolve_context_route(
                     queue.append(dep_rule)
 
     # FAST かつ保護対象を含まない場合は重量テンプレートを抑止
-    if wf_name == "fast" and not _matches_any_path(norm_paths, ["openspec/", "tests/", "docs/screens/"]):
+    profile = load_project_profile(repo_root)
+    protected_prefixes = [
+        normalize_rel_path(profile.paths.specs_dir).rstrip("/") + "/",
+        normalize_rel_path(profile.paths.changes_dir).rstrip("/") + "/",
+        normalize_rel_path(profile.paths.screens_dir).rstrip("/") + "/",
+        normalize_rel_path(profile.paths.contracts_dir).rstrip("/") + "/",
+        "tests/",
+    ]
+    if wf_name == "fast" and not _matches_any_path(norm_paths, protected_prefixes):
         selected_templates = [t for t in selected_templates if "feature-spec" not in t]
 
     always_load = [str(p) for p in cfg.get("always_load", ["AGENTS.md"])]

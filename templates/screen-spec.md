@@ -44,5 +44,5 @@ flowchart LR
 ```
 
 ## 6. 関連チェック仕様・関連テスト
-- **関連仕様**: [`SPEC-001`](../../openspec/specs/example/spec.md)
+- **関連仕様**: [`SPEC-001`](../specs/example/spec.md)
 - **関連テスト**: `tests/example.test.js`

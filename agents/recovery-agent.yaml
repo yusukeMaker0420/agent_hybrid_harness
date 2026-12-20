@@ -17,16 +17,17 @@ inputs:
 outputs:
   - recovery/extracted/
   - recovery/reconcile/
-  - 仕様化提案（openspec/changes/）
+  - 仕様化提案（docs/changes/）
 readable_paths:
   - "**/*"
 editable_paths:
   - recovery/
-  - openspec/changes/
+  - docs/changes/
 forbidden_paths:
   - src/
   - tests/
-  - openspec/specs/
+  - docs/specs/
+  - docs/contracts/
 forbidden_actions:
   - 通常開発での常時自動起動
   - 旧システムを無条件に正とみなした自動修復

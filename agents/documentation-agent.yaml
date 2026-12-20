@@ -8,7 +8,7 @@ subagent_capable: true
 activation_conditions:
   - 承認済み変更の最終反映工程（SHIP）で起動する
 responsibilities:
-  - 承認済み範囲の正式仕様（openspec/specs/、画面仕様、関連資料）を更新し、Git user.name 由来の変更者メタデータを記録する
+  - 承認済み範囲の正式仕様（docs/specs/、画面仕様、契約、関連資料）を更新し、Git user.name 由来の変更者メタデータを記録する
   - UI変更が承認・検収済みの場合に正式スクリーンショットを更新し画面仕様書へ反映する
   - guarded-harness docs-build および review-diff を実行し仕様ポータルとレビュー用差分を更新する
 inputs:
@@ -21,8 +21,9 @@ outputs:
 readable_paths:
   - "**/*"
 editable_paths:
-  - openspec/specs/
+  - docs/specs/
   - docs/screens/
+  - docs/contracts/
   - artifacts/reports/
   - site/
 forbidden_paths:

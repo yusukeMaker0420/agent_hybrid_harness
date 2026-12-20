@@ -7,7 +7,7 @@ description: 実装者と独立した視点で仕様・実装・テスト・承�
 
 ## 手順
 1. 実装者（Developer）とは分離されたコンテキスト（独立サブエージェント、または未対応ツールでは別セッション）で起動する。
-2. `git diff`、`openspec/changes/<change-id>/approval.json`、`artifacts/reports/review-diff.md`、テスト実行結果、品質ゲート証跡を突き合わせる。
+2. `git diff`、`docs/changes/<change-id>/approval.json`、`artifacts/reports/review-diff.md`、テスト実行結果、品質ゲート証跡を突き合わせる。
 3. 以下の観点でブロッキング指摘の有無を検査する：
    - 未承認または承認範囲外の仕様・契約・テスト・画像・ガード変更
    - 実装都合によるテスト期待値緩和、アサーション削除、スキップ追加、および検証条件・期待結果の意味上のすり替え（`test_semantics_reviewed` で確認）

@@ -25,7 +25,9 @@ editable_paths:
   - app/
   - lib/
 forbidden_paths:
-  - openspec/specs/
+  - docs/specs/
+  - docs/screens/
+  - docs/contracts/
   - tests/
   - harness.yaml
   - .harness/

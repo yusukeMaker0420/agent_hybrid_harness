@@ -126,3 +126,40 @@ def test_uninstall_removes_only_harness_and_protects_project(tmp_path: Path) -> 
     assert not (proj / ".harness" / "install-manifest.json").exists()
     assert not (proj / ".cursor" / "skills").exists()
     assert not (proj / ".github" / "workflows" / "guarded-harness-gate.yml").exists()
+
+
+def test_init_new_project_uses_unified_docs_layout(tmp_path: Path) -> None:
+    """新規プロジェクトへ init した際に harness.yaml・AGENTS.md・各エージェント定義が docs/ 配下を参照すること。"""
+    proj = tmp_path / "new_web_app"
+    proj.mkdir()
+    (proj / "package.json").write_text(
+        '{"name":"new-web-app","dependencies":{"react":"18.0.0","express":"4.0.0"},"scripts":{"test":"node --test"}}',
+        encoding="utf-8",
+    )
+    (proj / "src").mkdir()
+    (proj / "src" / "index.js").write_text("console.log('hi');\n", encoding="utf-8")
+
+    rep = init_project(proj, dry_run=False)
+    assert rep.ok
+    assert (proj / "docs" / "specs").is_dir()
+    assert (proj / "docs" / "changes").is_dir()
+    assert not (proj / "openspec").exists()
+
+    profile_text = (proj / "harness.yaml").read_text(encoding="utf-8")
+    assert "specs_dir: docs/specs" in profile_text
+    assert "changes_dir: docs/changes" in profile_text
+    assert "screens_dir: docs/screens" in profile_text
+    assert "contracts_dir: docs/contracts" in profile_text
+
+    agents_text = (proj / "AGENTS.md").read_text(encoding="utf-8")
+    assert "`docs/specs/`" in agents_text
+    assert "`docs/changes/`" in agents_text
+    assert "`docs/screens/`" in agents_text
+    assert "`docs/contracts/`" in agents_text
+    assert "openspec/" not in agents_text
+
+    spec_agent = (proj / ".harness" / "agents" / "spec-agent.yaml").read_text(encoding="utf-8")
+    assert "docs/specs/" in spec_agent
+    assert "docs/changes/" in spec_agent
+    assert "docs/contracts/" in spec_agent
+    assert "openspec/" not in spec_agent

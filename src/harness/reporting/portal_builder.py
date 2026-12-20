@@ -1,7 +1,7 @@
 """MkDocs Material + Mermaid 仕様ポータル決定生成モジュール。
 
 @file src/harness/reporting/portal_builder.py
-@description 正式仕様（`openspec/specs/`）・画面仕様（`docs/screens/`）・トレーサビリティ結果から
+@description 正式仕様（既定 `docs/specs/`）・画面仕様（`docs/screens/`）・トレーサビリティ結果から
     中間 Markdown（`artifacts/portal-src/`）を決定的に生成し、`mkdocs build` で静的サイトを
     構築する。
 
@@ -13,6 +13,7 @@ Why:
 
 from __future__ import annotations
 
+import posixpath
 import shutil
 import subprocess
 import sys
@@ -86,6 +87,7 @@ def _append_screen_related_checks(
     screen_text: str,
     docs: list[ParsedSpecDocument],
     trace: TraceabilityReport,
+    screens_dir_rel: str,
 ) -> str:
     """画面仕様へ正式仕様（正本）から逆引きした関連チェックID一覧を自動差し込みする。"""
     related_ids: list[str] = []
@@ -104,13 +106,16 @@ def _append_screen_related_checks(
         ):
             related_ids.append(doc.frontmatter.spec_id)
 
+    # Why: docs/specs/ などの既定パスだけでなく、harness.yaml で変更された specs_dir / screens_dir
+    # のどちらの相対リンクもポータル内リンクへ確実に変換するため、両ディレクトリの相対パスを算出する。
     normalized = screen_text
+    norm_screens_dir = normalize_rel_path(screens_dir_rel).rstrip("/")
     for doc in docs:
         if doc.frontmatter:
-            normalized = normalized.replace(
-                f"../../{doc.rel_path}",
-                f"../features/{doc.frontmatter.spec_id.lower()}.md",
-            )
+            target = f"../features/{doc.frontmatter.spec_id.lower()}.md"
+            rel_from_screen = posixpath.relpath(normalize_rel_path(doc.rel_path), start=norm_screens_dir)
+            normalized = normalized.replace(rel_from_screen, target)
+            normalized = normalized.replace(f"../../{normalize_rel_path(doc.rel_path)}", target)
 
     if not related_ids:
         return normalized
@@ -183,7 +188,11 @@ def _render_features_pages(
             else "## 関連テスト検証状況\n\n- 紐付けられたテストはありません。\n\n"
         )
 
-        normalized_body = doc.body.strip().replace("../../../docs/screens/", "../screens/")
+        norm_screens_dir = normalize_rel_path(profile.paths.screens_dir).rstrip("/")
+        doc_parent_rel = posixpath.dirname(normalize_rel_path(doc.rel_path)) or "."
+        rel_to_screens = posixpath.relpath(norm_screens_dir, start=doc_parent_rel).rstrip("/") + "/"
+        normalized_body = doc.body.strip().replace(rel_to_screens, "../screens/")
+        normalized_body = normalized_body.replace("../../../docs/screens/", "../screens/")
         detail = (
             f"# {fm.spec_id}: {fm.title}\n\n"
             f"- 機能ID: `{fm.feature_id}`\n"
@@ -204,7 +213,7 @@ def _render_features_pages(
         "|---|---|---|---|---|---|---|---|\n"
         + "\n".join(rows)
         if rows
-        else "正式仕様（`openspec/specs/`）はまだ登録されていません。"
+        else f"正式仕様（`{profile.paths.specs_dir}/`）はまだ登録されていません。"
     )
     _write_generated(portal_src / "features" / "index.md", f"# 機能・チェック仕様一覧\n\n{table_block}\n")
 
@@ -363,7 +372,9 @@ def build_portal(
         for md_file in screen_files:
             raw = md_file.read_text(encoding="utf-8", errors="replace").strip() + "\n"
             rendered = (
-                _append_screen_related_checks(md_file.name, raw, docs, trace)
+                _append_screen_related_checks(
+                    md_file.name, raw, docs, trace, profile.paths.screens_dir
+                )
                 if md_file.name != "index.md"
                 else raw
             )

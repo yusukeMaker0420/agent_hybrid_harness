@@ -41,14 +41,14 @@ commands:
     (root / "src").mkdir()
     (root / "src" / "core.py").write_text("def calc(x):\n    return x * 2\n", encoding="utf-8")
     (root / "tests").mkdir()
-    (root / "openspec" / "specs" / "calc").mkdir(parents=True)
+    (root / "docs" / "specs" / "calc").mkdir(parents=True)
     return root
 
 
 def test_spec_check_detects_duplicates_broken_links_and_unknown_refs(tmp_path: Path) -> None:
     """ID重複・リンク切れ・存在しないCHK参照・サンプル混入・根拠切れを検出すること。"""
     root = _make_base_project(tmp_path)
-    (root / "openspec" / "specs" / "calc" / "spec.md").write_text(
+    (root / "docs" / "specs" / "calc" / "spec.md").write_text(
         """---
 feature_id: FEAT-001
 spec_id: SPEC-001
@@ -109,7 +109,7 @@ flowchart TD
 def test_traceability_detects_unverified_checks_and_multilang_bad_tests(tmp_path: Path) -> None:
     """テスト1件紐付けだけで全CHK検証済みとせず、空テスト・skip・アサーション欠如を検出すること。"""
     root = _make_base_project(tmp_path)
-    (root / "openspec" / "specs" / "calc" / "spec.md").write_text(
+    (root / "docs" / "specs" / "calc" / "spec.md").write_text(
         """---
 feature_id: FEAT-001
 spec_id: SPEC-001
@@ -179,7 +179,7 @@ def test_contract_checks_sqlite_openapi_and_non_db_not_applicable(tmp_path: Path
     assert res_na[0][1] == "NOT_APPLICABLE"
 
     root = _make_base_project(tmp_path / "withdb")
-    (root / "contracts").mkdir()
+    (root / "docs" / "contracts").mkdir(parents=True)
     (root / "db" / "migrations").mkdir(parents=True)
 
     # SQLite DB 作成
@@ -190,7 +190,7 @@ def test_contract_checks_sqlite_openapi_and_non_db_not_applicable(tmp_path: Path
     conn.close()
 
     # OpenAPI スキーマ作成
-    (root / "contracts" / "openapi.yaml").write_text(
+    (root / "docs" / "contracts" / "openapi.yaml").write_text(
         """openapi: 3.0.3
 components:
   schemas:
@@ -206,12 +206,12 @@ components:
 """,
         encoding="utf-8",
     )
-    (root / "contracts" / "data-mapping.yaml").write_text(
+    (root / "docs" / "contracts" / "data-mapping.yaml").write_text(
         """schema_version: 1
 operations:
   - operation: create-task
     source:
-      path: contracts/openapi.yaml
+      path: docs/contracts/openapi.yaml
       schema_name: TaskInput
     target:
       path: db/app.sqlite3
@@ -224,7 +224,7 @@ operations:
     )
 
     # id は PRIMARY KEY (required) だが mapping に未定義なので FAIL を検出する
-    findings = run_contract_checks(root, ["contracts/openapi.yaml"])
+    findings = run_contract_checks(root, ["docs/contracts/openapi.yaml"])
     assert any(status == "FAIL" and "必須項目の対応元未定義: id" in msg for _, status, msg, _ in findings)
 
     # 破壊的マイグレーション検出

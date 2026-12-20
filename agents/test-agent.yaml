@@ -12,7 +12,7 @@ responsibilities:
   - 人間の承認取得後、仕様シナリオと CHK-XXX に紐付けたテストを適切な下位レイヤー中心で実装する
   - バグ修正・機能追加では実装前に期待される理由で失敗（RED）することを確認する
 inputs:
-  - 承認済み変更仕様案（openspec/changes/<change-id>/）
+  - 承認済み変更仕様案（docs/changes/<change-id>/）
   - approval.json
   - 既存テストコード
 outputs:
@@ -25,9 +25,10 @@ editable_paths:
   - tests/
   - test/
   - __tests__/
-  - openspec/changes/
+  - docs/changes/
 forbidden_paths:
-  - openspec/specs/
+  - docs/specs/
+  - docs/contracts/
   - .harness/
 forbidden_actions:
   - 事前承認なしでのテスト追加・変更・削除・期待値変更

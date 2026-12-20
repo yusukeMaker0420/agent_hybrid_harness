@@ -17,7 +17,7 @@ screens:
 data_models:
   - tasks
 api_contracts:
-  - contracts/openapi.yaml
+  - docs/contracts/openapi.yaml
 external_integrations: []
 is_sample: false
 ---
@@ -71,8 +71,8 @@ flowchart TD
 
 | API ID | APIの目的 | エンドポイント | メソッド | 契約正本 | 結果 |
 |---|---|---|---|---|---|
-| `API-001` | タスク一覧取得 | `/api/tasks` | `GET` | `contracts/openapi.yaml` | 200 JSON |
-| `API-002` | タスク新規作成 | `/api/tasks` | `POST` | `contracts/openapi.yaml` | 201 / 400 |
+| `API-001` | タスク一覧取得 | `/api/tasks` | `GET` | `docs/contracts/openapi.yaml` | 200 JSON |
+| `API-002` | タスク新規作成 | `/api/tasks` | `POST` | `docs/contracts/openapi.yaml` | 201 / 400 |
 
 ## 6. 詳細仕様（OpenSpec Requirement / Scenario）
 
@@ -84,4 +84,4 @@ flowchart TD
 - **THEN** SQLite `tasks` テーブルに 1 件保存され `status="open"` が設定される
 
 ## 7. 関連画面
-- [`SCR-001`](../../../docs/screens/scr-001.md)
+- [`SCR-001`](../../screens/scr-001.md)

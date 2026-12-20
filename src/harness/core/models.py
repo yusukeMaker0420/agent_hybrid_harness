@@ -53,10 +53,10 @@ class ProjectPathsConfig(BaseModel):
 
     source_roots: list[str] = Field(default_factory=lambda: ["src"])
     test_roots: list[str] = Field(default_factory=lambda: ["tests"])
-    specs_dir: str = "openspec/specs"
-    changes_dir: str = "openspec/changes"
+    specs_dir: str = "docs/specs"
+    changes_dir: str = "docs/changes"
     screens_dir: str = "docs/screens"
-    contracts_dir: str = "contracts"
+    contracts_dir: str = "docs/contracts"
     artifacts_dir: str = "artifacts"
 
 
@@ -88,14 +88,14 @@ class ProtectedPathsConfig(BaseModel):
 
     specs: list[str] = Field(
         default_factory=lambda: [
-            "openspec/specs/**",
+            "docs/specs/**",
             "docs/screens/*.md",
             "docs/overview/**",
         ]
     )
     contracts: list[str] = Field(
         default_factory=lambda: [
-            "contracts/**",
+            "docs/contracts/**",
             "**/openapi*.yaml",
             "**/openapi*.yml",
             "**/openapi*.json",
@@ -124,7 +124,6 @@ class ProtectedPathsConfig(BaseModel):
             ".harness/profile.yaml",
             ".harness/config/**/*.yaml",
             ".harness/config/**/*.yml",
-            "openspec/config.yaml",
             "mkdocs.yml",
         ]
     )
@@ -513,7 +512,7 @@ class ApprovalRevision(BaseModel):
 
 
 class ApprovalRecord(BaseModel):
-    """変更単位の事前一括承認記録（`openspec/changes/<change-id>/approval.json`）。"""
+    """変更単位の事前一括承認記録（`docs/changes/<change-id>/approval.json`）。"""
 
     schema_version: Literal[1] = 1
     change_id: str = Field(..., min_length=1)

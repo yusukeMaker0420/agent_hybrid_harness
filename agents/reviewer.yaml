@@ -15,7 +15,7 @@ responsibilities:
   - artifacts/verdicts/<change-id>.json に ValidationVerdict を発行する
 inputs:
   - git diff
-  - openspec/changes/<change-id>/approval.json
+  - docs/changes/<change-id>/approval.json
   - artifacts/validations/
   - artifacts/reports/review-diff.md
 outputs:
@@ -27,7 +27,8 @@ editable_paths:
 forbidden_paths:
   - src/
   - tests/
-  - openspec/specs/
+  - docs/specs/
+  - docs/contracts/
   - harness.yaml
 forbidden_actions:
   - 実装者と同一IDでの自己承認

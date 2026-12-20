@@ -92,7 +92,7 @@ guarded-harness validate --strict --path /path/to/your-project
 | 未承認変更、仕様・テストのファイル単位および `CHK-XXX`/テスト関数単位の範囲外変更、テスト skip・アサーション削減・意味緩和、`harness.yaml` ガード無効化・保護パス縮小の検出 | **実装済み（機械強制）** | `approval check` および `validate --strict` が基準コミット/ブランチとの実差分から検査します。 |
 | 承認内容ハッシュ整合性と人間承認の真正性の区別 | **部分対応（信頼境界あり）** | ローカルの SHA-256 ハッシュは内容整合性（`unverified_local_claim`）のみを検証します。本人性の証明には `GUARDED_HARNESS_TRUST_DIR` による OpenSSH 署名検証、または信頼された CI 上の人間 PR 承認（`--ci --require-authentic-approval --pr-approved-by`）が必要です。 |
 | スクリーンショット撮影・RGBA 差分比較・UI ソース指紋紐付け・昇格管理 | **実装済み（機械強制）** | `has_ui: true` で画像比較が未実行・古い結果・更新漏れの場合は `NOT_RUN` または `FAIL` になり、`PASS` にはなりません。 |
-| DB `INSERT` カラム保存漏れ・未定義 `CHK-XXX`/API・画面要素/制約矛盾の検出 | **実装済み（機械強制）** | `SpecSyncGuard` と `DataContractGuard` が `contracts/data-mapping.yaml`、OpenAPI、`docs/screens/scr-*.md` と実装を照合します。 |
+| DB `INSERT` カラム保存漏れ・未定義 `CHK-XXX`/API・画面要素/制約矛盾の検出 | **実装済み（機械強制）** | `SpecSyncGuard` と `DataContractGuard` が `docs/contracts/data-mapping.yaml`、OpenAPI、`docs/screens/scr-*.md` と実装を照合します。 |
 | 条件分岐・業務ロジック全般と自然言語仕様書との意味的な同期確認、テスト期待値の妥当性レビュー | **AIへの指示依存（ガード補助あり）** | `SpecSyncGuard` が要レビュー候補を抽出し、`phase-gate` が独立レビュアーの判定フィールド（`spec_sync_decision`、`test_semantics_reviewed`）を必須化しますが、意味的な正しさの判断自体は独立 AI レビュアーおよび人間 PR レビューに依存します。 |
 | 同一 OS ユーザー権限下のローカル AI による `--no-verify` 回避や任意人名での `approval approve` 実行の防止 | **部分対応（OS 境界）** | ローカルリポジトリ内ファイルだけでは防げません。導入先 CI（`.github/workflows/guarded-harness-gate.yml`）+ 保護ブランチ + CODEOWNERS + 人間による PR 承認（またはエージェント書き込み不可の OpenSSH 署名鍵）で強制します。 |
 | macOS / Linux / WSL / 実 Unity Editor 上での動作 | **未検証** | 本リポジトリで実実行を確認した環境は Windows 11（Python 3.12 / Node.js 24 / Git）のみです。POSIX 用スクリプトと Linux 用 CI 定義を同梱していますが、ローカルでの実実行は未実施です。 |
@@ -155,6 +155,8 @@ guarded-harness docs-serve --dev-addr 127.0.0.1:8000
 
 ### プロジェクトプロファイル（`harness.yaml`）
 `schemas/project-profile.schema.json` で検証される YAML ファイルです。使用言語、テストコマンド、結果形式（`junit_xml` / `nunit_xml` / `json` / `exit_code`）、UI/DB/API の有無、保護対象パスを設定します。
+
+仕様関連ファイルの既定の配置先はすべて `docs/` 配下です（機能・チェック仕様は `docs/specs/`、変更提案・承認記録は `docs/changes/`、画面仕様と正式画像は `docs/screens/`、API・データ契約は `docs/contracts/`、ポータル概要は `docs/overview/`）。OpenSpec CLI を併用する場合や既存の構成を維持したい場合は、`harness.yaml` の `paths.*` で `openspec/specs` や `openspec/changes` などを明示します。
 
 ### 外部 OSS との責務分担
 同梱の16スキルだけで開発手順を実行できます。工程管理、仕様復元、整合性検証は本体に実装しています。OpenSpec CLI は任意です。ポータルは既定で図のソースを表示し、`external_oss.mermaid_cdn` を有効にした場合のみ CDN から描画用スクリプトを読み込みます。[依存ライブラリ・移行手順・審査資料](integrations/README.md)も参照してください。

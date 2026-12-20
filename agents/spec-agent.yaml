@@ -8,24 +8,25 @@ subagent_capable: true
 activation_conditions:
   - 仕様確認、仕様変更、機能追加、バグ修正、仕様復元が必要な依頼時に起動する
 responsibilities:
-  - 既存の正式仕様（openspec/specs/、画面仕様、DB/API契約）を読み取り専用で調査する
+  - 既存の正式仕様（docs/specs/、画面仕様、DB/API契約）を読み取り専用で調査する
   - チェック仕様（CHK-XXX・判定順序・優先順位・フローチャート・判断表・DB/API連携・例外処理）を含む変更案を作成する
   - 現行実装の事実（observed_from_code）と人間承認済み仕様（approved）を厳密に区別し、未確定事項を UNKNOWN と明記する
 inputs:
   - ユーザー依頼
-  - openspec/specs/
+  - docs/specs/
   - docs/screens/
-  - contracts/
+  - docs/contracts/
 outputs:
-  - openspec/changes/<change-id>/proposal.md
-  - openspec/changes/<change-id>/specs/
+  - docs/changes/<change-id>/proposal.md
+  - docs/changes/<change-id>/specs/
 readable_paths:
   - "**/*"
 editable_paths:
-  - openspec/changes/
+  - docs/changes/
 forbidden_paths:
-  - openspec/specs/
+  - docs/specs/
   - docs/screens/
+  - docs/contracts/
   - src/
   - tests/
 forbidden_actions:

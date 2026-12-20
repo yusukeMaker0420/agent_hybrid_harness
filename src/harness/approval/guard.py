@@ -175,13 +175,26 @@ class GuardCheckResult:
 
 
 def classify_protected_path(rel_path: str, profile: ProjectProfile) -> ProtectedCategory | None:
-    """ファイルパスを保護区分（generated / spec / test / screenshot / gate / guard / None）へ分類する。"""
+    """ファイルパスを保護区分（generated / spec / test / screenshot / gate / guard / None）へ分類する。
+
+    Why:
+        harness.yaml が paths.* のみ上書きして protected_paths を省略している既存プロジェクト
+        （例: openspec/specs やルート contracts/）で、既定パスの docs/ 統一によって保護が
+        暗黙に外れるのを防ぐため、明示設定されたパスディレクトリも常に保護判定へ含める。
+    """
     pp = profile.protected_paths
+    specs_dir = normalize_rel_path(profile.paths.specs_dir).rstrip("/")
+    screens_dir = normalize_rel_path(profile.paths.screens_dir).rstrip("/")
+    contracts_dir = normalize_rel_path(profile.paths.contracts_dir).rstrip("/")
+    dynamic_screenshots = [*pp.screenshots, f"{screens_dir}/assets/**"]
+    dynamic_specs = [*pp.specs, f"{specs_dir}/**", f"{screens_dir}/*.md"]
+    dynamic_contracts = [*pp.contracts, f"{contracts_dir}/**"]
+
     if matches_any_glob(rel_path, pp.generated_excluded):
         return "generated"
-    if matches_any_glob(rel_path, pp.screenshots):
+    if matches_any_glob(rel_path, dynamic_screenshots):
         return "screenshot"
-    if matches_any_glob(rel_path, pp.specs) or matches_any_glob(rel_path, pp.contracts):
+    if matches_any_glob(rel_path, dynamic_specs) or matches_any_glob(rel_path, dynamic_contracts):
         return "spec"
     if matches_any_glob(rel_path, pp.tests):
         return "test"

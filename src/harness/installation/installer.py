@@ -24,8 +24,8 @@ import yaml
 
 from harness import HARNESS_NAME, __version__
 from harness.adapters.agent_tools import sync_all_tools
-from harness.core.config import harness_package_root
-from harness.core.paths import ensure_within_repo, sha256_file
+from harness.core.config import harness_package_root, load_project_profile, resolve_profile_path
+from harness.core.paths import ensure_within_repo, normalize_rel_path, sha256_file
 from harness.core.profile_detector import DetectionReport, detect_project_profile
 
 MANIFEST_REL = Path(".harness/install-manifest.json")
@@ -55,8 +55,39 @@ class InstallPlanReport:
 # === AGENTS.md の冪等マーカー管理 ===
 
 
-def render_agents_md_block(project_name: str, specs_dir: str = "openspec/specs") -> str:
-    """AGENTS.md に埋め込む最小核ブロック（常時読込コンテキストを肥大化させない）。"""
+def render_agents_md_block(
+    project_name: str,
+    specs_dir: str = "docs/specs",
+    *,
+    changes_dir: str = "docs/changes",
+    screens_dir: str = "docs/screens",
+    contracts_dir: str = "docs/contracts",
+    has_ui: bool = True,
+    has_contracts: bool = True,
+) -> str:
+    """AGENTS.md に埋め込む最小核ブロック（常時読込コンテキストを肥大化させない）。
+
+    Why:
+        AIエージェントが開発開始時に参照する仕様書・変更記録・画面仕様・契約のパスを
+        harness.yaml の実設定と一致させ、docs/ 統一構成や既存 OpenSpec 構成のどちらでも
+        正しい参照先だけを案内するため。
+    """
+    refs = [
+        f"- 正式仕様正本: `{specs_dir}/`",
+        f"- 変更提案・承認記録: `{changes_dir}/`",
+    ]
+    if has_ui:
+        refs.append(f"- 画面仕様・正式画像: `{screens_dir}/`")
+    if has_contracts:
+        refs.append(f"- API・データ契約: `{contracts_dir}/`")
+    refs.extend(
+        [
+            "- プロジェクトプロファイル: `harness.yaml`",
+            "- モデル設定（ローカル上書き可）: `.harness/config/models.yaml`（個人設定は `.harness/models.local.yaml`）",
+            "- 共通スキル正本: `.agents/skills/`（編集後は `guarded-harness sync` を実行）",
+            "- 領域別詳細規範: `.harness/rules/`（ルーター指示に従い必要分のみ参照）",
+        ]
+    )
     return "\n".join(
         [
             MARKER_BEGIN,
@@ -74,11 +105,7 @@ def render_agents_md_block(project_name: str, specs_dir: str = "openspec/specs")
             "6. **危険操作の禁止**: 本番環境/本番DB/クラウド/IAM変更、破壊的Git操作、無断push、シークレット外部送信、作業ディレクトリ外編集、デスクトップ入力奪取を禁止する。",
             "",
             "## 主な参照先",
-            f"- 正式仕様正本: `{specs_dir}/`",
-            "- プロジェクトプロファイル: `harness.yaml`",
-            "- モデル設定（ローカル上書き可）: `.harness/config/models.yaml`（個人設定は `.harness/models.local.yaml`）",
-            "- 共通スキル正本: `.agents/skills/`（編集後は `guarded-harness sync` を実行）",
-            "- 領域別詳細規範: `.harness/rules/`（ルーター指示に従い必要分のみ参照）",
+            *refs,
             MARKER_END,
         ]
     )
@@ -217,7 +244,15 @@ def init_project(
         else:
             report.preserved_files.append(rel)
 
-    agents_block = render_agents_md_block(detection.profile.project.name, detection.profile.paths.specs_dir)
+    agents_block = render_agents_md_block(
+        detection.profile.project.name,
+        detection.profile.paths.specs_dir,
+        changes_dir=detection.profile.paths.changes_dir,
+        screens_dir=detection.profile.paths.screens_dir,
+        contracts_dir=detection.profile.paths.contracts_dir,
+        has_ui=detection.profile.project.has_ui,
+        has_contracts=detection.profile.project.has_api or detection.profile.project.has_database,
+    )
     if not agents_md.is_file():
         report.created_files.append("AGENTS.md")
     else:
@@ -327,13 +362,15 @@ def update_project(
     prev_version = str(manifest.get("harness_version", "unknown"))
     assets = _collect_bundled_assets()
 
+    profile = load_project_profile(root) if resolve_profile_path(root) else detect_project_profile(root).profile
+    specs_glob = f"{normalize_rel_path(profile.paths.specs_dir).rstrip('/')}/**"
     report = InstallPlanReport(
         action="update",
         dry_run=dry_run,
         ok=True,
         harness_version=__version__,
         previous_version=prev_version,
-        preserved_files=["harness.yaml", ".harness/models.local.yaml", "models.local.yaml", "openspec/specs/**"],
+        preserved_files=["harness.yaml", ".harness/models.local.yaml", "models.local.yaml", specs_glob],
     )
 
     pending_changes: list[tuple[str, Path]] = []
@@ -430,13 +467,15 @@ def uninstall_project(
     backed_up: dict[str, str] = dict(manifest.get("backed_up_files", {}))
     agents_existed = bool(manifest.get("agents_md_existed_before_install", False))
 
+    profile = load_project_profile(root) if resolve_profile_path(root) else detect_project_profile(root).profile
+    specs_glob = f"{normalize_rel_path(profile.paths.specs_dir).rstrip('/')}/**"
     report = InstallPlanReport(
         action="uninstall",
         dry_run=dry_run,
         ok=True,
         harness_version=__version__,
         previous_version=str(manifest.get("harness_version", "")),
-        preserved_files=["openspec/specs/**", "tests/**", "src/**"],
+        preserved_files=[specs_glob, "tests/**", "src/**"],
     )
 
     to_remove: list[str] = []

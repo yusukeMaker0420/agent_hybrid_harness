@@ -32,7 +32,7 @@ def project(tmp_path: Path) -> Path:
         encoding="utf-8",
     )
     (tmp_path / "src").mkdir()
-    (tmp_path / "openspec/specs").mkdir(parents=True)
+    (tmp_path / "docs/specs").mkdir(parents=True)
     return tmp_path
 
 
@@ -74,7 +74,7 @@ def test_graph_and_diff(project: Path) -> None:
 def test_spec_number_and_citations(project: Path) -> None:
     assert next_spec_id(project) == "SPEC-001"
     (project / "src/a").write_bytes(b"one\ntwo\n")
-    specs = project / "openspec/specs"
+    specs = project / "docs/specs"
     (specs / "spec.md").write_text(
         "---\nfeature_id: FEAT-001\nspec_id: SPEC-999\ntitle: Demo\nstatus: approved\n"
         "evidence: ['src/a:2']\n---\n### Requirement: Demo\n#### Scenario: Read\n"
@@ -109,7 +109,7 @@ def test_phase_requirements(project: Path) -> None:
     cid = "abc"
     assert evaluate_phase_gate(project, "recon", cid).warnings
     assert not evaluate_phase_gate(project, "approval", cid).ok
-    plan = project / "openspec/changes" / cid
+    plan = project / "docs/changes" / cid
     plan.mkdir(parents=True)
     for name in ("proposal", "design", "tasks"):
         (plan / f"{name}.md").write_bytes(b"plan")
@@ -188,7 +188,7 @@ def test_managed_skills_update_without_companions(project: Path) -> None:
 
 
 def test_resume_refuses_exhausted_issue_or_corrupt_state(project: Path) -> None:
-    plan = project / "openspec/changes/abc"
+    plan = project / "docs/changes/abc"
     plan.mkdir(parents=True)
     for doc in ("design", "tasks", "proposal"):
         (plan / f"{doc}.md").touch()
@@ -203,7 +203,7 @@ def test_resume_refuses_exhausted_issue_or_corrupt_state(project: Path) -> None:
 
 def test_release_rejects_wrong_review_and_invalid_reports(project: Path) -> None:
     cid = "abc"
-    plan = project / "openspec/changes" / cid
+    plan = project / "docs/changes" / cid
     plan.mkdir(parents=True)
     for doc in ("design", "tasks", "proposal"):
         (plan / f"{doc}.md").touch()

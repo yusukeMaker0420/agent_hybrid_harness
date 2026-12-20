@@ -14,14 +14,14 @@ project:
 paths:
   source_roots: [Assets/Scripts]
   test_roots: [Assets/Tests]
-  specs_dir: openspec/specs
-  changes_dir: openspec/changes
+  specs_dir: docs/specs
+  changes_dir: docs/changes
   screens_dir: docs/screens
-  contracts_dir: contracts
+  contracts_dir: docs/contracts
   artifacts_dir: artifacts
 protected_paths:
-  specs: ["openspec/specs/**", "docs/screens/*.md", "docs/overview/**"]
-  contracts: ["contracts/**", "**/*.sql"]
+  specs: ["docs/specs/**", "docs/screens/*.md", "docs/overview/**"]
+  contracts: ["docs/contracts/**", "**/*.sql"]
   tests: ["Assets/Tests/**"]
   screenshots: ["docs/screens/assets/**"]
   gates_and_runners: ["harness.yaml", "Packages/manifest.json", "ProjectSettings/ProjectVersion.txt"]

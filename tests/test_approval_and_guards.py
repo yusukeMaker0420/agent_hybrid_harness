@@ -66,8 +66,8 @@ approval_guard:
         "def test_add():\n    assert 1 + 1 == 2\n\ndef test_sub():\n    assert 3 - 1 == 2\n",
         encoding="utf-8",
     )
-    (repo / "openspec" / "specs" / "core").mkdir(parents=True)
-    (repo / "openspec" / "specs" / "core" / "spec.md").write_text(
+    (repo / "docs" / "specs" / "core").mkdir(parents=True)
+    (repo / "docs" / "specs" / "core" / "spec.md").write_text(
         """---
 feature_id: FEAT-001
 spec_id: SPEC-001
@@ -128,7 +128,7 @@ def test_batch_approval_passes_and_out_of_scope_fails(tmp_path: Path) -> None:
     snapshot_baseline(
         repo,
         "add-mul",
-        spec_changes=[ApprovalSpecChange(spec_id="SPEC-001", path="openspec/specs/core/spec.md", operation="modify")],
+        spec_changes=[ApprovalSpecChange(spec_id="SPEC-001", path="docs/specs/core/spec.md", operation="modify")],
         test_changes=[
             ApprovalTestChange(
                 test_id="test_app::test_add",
@@ -146,7 +146,7 @@ def test_batch_approval_passes_and_out_of_scope_fails(tmp_path: Path) -> None:
     record_approval(repo, "add-mul", approver="Alice Reviewer", approval_source="human_cli")
 
     # 承認済み範囲の仕様更新（必須変更者メタデータあり）
-    (repo / "openspec" / "specs" / "core" / "spec.md").write_text(
+    (repo / "docs" / "specs" / "core" / "spec.md").write_text(
         """---
 feature_id: FEAT-001
 spec_id: SPEC-001
@@ -158,7 +158,7 @@ tests:
   - test_app::test_add
 last_modified_by: Test Engineer
 last_modified_at: "2026-12-06T12:00:00+09:00"
-approval_ref: openspec/changes/add-mul/approval.json
+approval_ref: docs/changes/add-mul/approval.json
 modified_by_tool: generic
 last_change_id: add-mul
 ---
@@ -365,7 +365,7 @@ def test_guard_disabling_and_protected_paths_weakening_blocked(tmp_path: Path) -
 def test_granular_spec_scope_deleted_test_and_semantic_weakening(tmp_path: Path) -> None:
     """同一仕様ファイル内のCHK単位範囲外変更・承認外テスト関数削除・同件数期待値緩和を検出すること。"""
     repo = _init_git_repo(tmp_path)
-    spec_file = repo / "openspec" / "specs" / "core" / "spec.md"
+    spec_file = repo / "docs" / "specs" / "core" / "spec.md"
     spec_file.write_text(
         """---
 feature_id: FEAT-001
@@ -404,7 +404,7 @@ tests:
         spec_changes=[
             ApprovalSpecChange(
                 spec_id="SPEC-001",
-                path="openspec/specs/core/spec.md",
+                path="docs/specs/core/spec.md",
                 operation="modify",
                 target_check_ids=["CHK-002"],
                 preserved_specs=["CHK-001"],
@@ -434,7 +434,7 @@ tests:
   - test_app::test_add
 last_modified_by: Test Engineer
 last_modified_at: "2026-12-06T12:00:00+09:00"
-approval_ref: openspec/changes/chk2-only/approval.json
+approval_ref: docs/changes/chk2-only/approval.json
 modified_by_tool: generic
 last_change_id: chk2-only
 ---
@@ -509,7 +509,7 @@ def test_cli_pending_confirmation_and_actual_write(tmp_path: Path) -> None:
     runner = CliRunner()
     snapshot = runner.invoke(app, ["approval", "snapshot", *args, "--proposal-json", str(proposal)])
     assert snapshot.exit_code == 0, snapshot.output
-    record = repo / "openspec/changes/write-check/approval.json"
+    record = repo / "docs/changes/write-check/approval.json"
     pending = record.read_bytes()
     assert json.loads(pending)["status"] == "pending_approval"
     approve = ["approval", "approve", *args, "--approver", "Human Reviewer"]
@@ -534,14 +534,14 @@ def test_existing_dirty_test_is_not_a_new_write(tmp_path: Path) -> None:
     target.write_text(target.read_text().replace("1 + 1 == 2", "2 + 2 == 4"), encoding="utf-8")
     snapshot_baseline(
         repo, "already-dirty",
-        spec_changes=[ApprovalSpecChange(spec_id="SPEC-001", path="openspec/specs/core/spec.md")],
+        spec_changes=[ApprovalSpecChange(spec_id="SPEC-001", path="docs/specs/core/spec.md")],
         test_changes=[ApprovalTestChange(spec_id="SPEC-001", test_id="test_add", path="tests/test_app.py")],
     )
     record_approval(repo, "already-dirty", approver="Human Reviewer")
     result = check_protected_changes(repo, change_id="already-dirty", require_applied=True)
     assert not result.ok
     assert {i.path for i in result.issues if i.code == "APPROVED_CHANGE_NOT_APPLIED"} == {
-        "tests/test_app.py", "openspec/specs/core/spec.md",
+        "tests/test_app.py", "docs/specs/core/spec.md",
     }
 
 
@@ -551,7 +551,7 @@ def test_planned_test_requires_approval_before_first_edit(tmp_path: Path) -> Non
 
     repo = _init_git_repo(tmp_path)
     start_workflow(repo, "planned", issue="test", planned_paths=["tests/test_app.py"])
-    folder = repo / "openspec/changes/planned"
+    folder = repo / "docs/changes/planned"
     folder.mkdir(parents=True)
     for name in ("proposal.md", "design.md", "tasks.md"):
         (folder / name).write_text("Plan", encoding="utf-8")
@@ -565,3 +565,45 @@ def test_planned_test_requires_approval_before_first_edit(tmp_path: Path) -> Non
     assert evaluate_phase_gate(repo, "approval", "planned").ok
     build = evaluate_phase_gate(repo, "build", "planned")
     assert any("APPROVED_CHANGE_NOT_APPLIED" in error for error in build.errors)
+
+
+def test_legacy_paths_only_override_remains_protected_and_routes_strict(tmp_path: Path) -> None:
+    """protected_paths を省略し paths.* に旧配置のみを指定した既存設定でも保護とルーティングが維持されること。"""
+    from harness.workflow.router import classify_workflow, resolve_context_route
+
+    repo = _init_git_repo(tmp_path)
+    (repo / "harness.yaml").write_text(
+        """schema_version: 1
+project:
+  name: legacy-proj
+  type: web_app
+  languages: [python]
+  has_api: true
+paths:
+  source_roots: [src]
+  test_roots: [tests]
+  specs_dir: openspec/specs
+  changes_dir: openspec/changes
+  contracts_dir: contracts
+""",
+        encoding="utf-8",
+    )
+    (repo / "openspec" / "specs" / "legacy").mkdir(parents=True)
+    (repo / "openspec" / "specs" / "legacy" / "spec.md").write_text("# Legacy Spec\n", encoding="utf-8")
+    (repo / "contracts").mkdir()
+    (repo / "contracts" / "openapi.yaml").write_text("openapi: 3.0.3\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "add legacy paths")
+
+    (repo / "openspec" / "specs" / "legacy" / "spec.md").write_text("# Tampered\n", encoding="utf-8")
+    (repo / "contracts" / "openapi.yaml").write_text("openapi: 3.1.0\n", encoding="utf-8")
+    res = check_protected_changes(repo)
+    assert not res.ok
+    flagged = {i.path for i in res.issues if i.code == "UNAPPROVED_PROTECTED_CHANGE"}
+    assert {"openspec/specs/legacy/spec.md", "contracts/openapi.yaml"} <= flagged
+
+    assert classify_workflow(repo, "契約を更新", paths=["contracts/openapi.yaml"]) == "strict"
+    assert classify_workflow(repo, "契約を更新", paths=["docs/contracts/openapi.yaml"]) == "strict"
+    route = resolve_context_route(repo, prompt="仕様を確認", paths=["docs/specs/core/spec.md"])
+    assert "spec-authoring" in route.matched_domains
+    assert "check-spec" in route.matched_domains

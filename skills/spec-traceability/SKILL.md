@@ -6,7 +6,7 @@ description: 仕様ID・チェックID・画面・DB/API契約・実装根拠・
 # Spec Traceability
 
 ## 手順
-1. 正本（`openspec/specs/`）のみに参照関係を記載し、画面仕様や他文書へ両方向の手動重複管理を行わない。
+1. 正本（`docs/specs/`）のみに参照関係を記載し、画面仕様や他文書へ両方向の手動重複管理を行わない。
 2. `guarded-harness trace --strict` を実行し、以下を確認する：
    - 重複ID・リンク切れ・存在しないID参照が 0 件であること
    - テストが 1 件紐付いているだけで仕様全体検証済みとみなさず、各 `CHK-XXX` 単位の未検証数（`unverified_checks`）が 0 であること

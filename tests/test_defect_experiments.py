@@ -62,7 +62,7 @@ def _setup_isolated_sample(sample_name: str, tmp_path: Path) -> Path:
 def test_experiment_unapproved_spec_change_local_and_ci_committed(tmp_path: Path) -> None:
     """実験1: 無断仕様変更がローカル未コミットおよび CI ブランチ差分の両方で検出されること。"""
     repo = _setup_isolated_sample("task-api-web-node", tmp_path)
-    spec_path = repo / "openspec" / "specs" / "tasks" / "spec.md"
+    spec_path = repo / "docs" / "specs" / "tasks" / "spec.md"
     spec_path.write_text(
         spec_path.read_text(encoding="utf-8").replace("100文字以内", "200文字以内"),
         encoding="utf-8",
@@ -91,7 +91,7 @@ def test_experiment_same_file_out_of_scope_spec_and_test(tmp_path: Path) -> None
         spec_changes=[
             ApprovalSpecChange(
                 spec_id="SPEC-001",
-                path="openspec/specs/tasks/spec.md",
+                path="docs/specs/tasks/spec.md",
                 operation="modify",
                 target_check_ids=["CHK-002"],
                 preserved_specs=["CHK-001"],
@@ -109,10 +109,10 @@ def test_experiment_same_file_out_of_scope_spec_and_test(tmp_path: Path) -> None
     record_approval(repo, "scope-chk2", approver="Alice Lead")
 
     # 承認外の CHK-001 行を同一ファイル内で変更
-    spec_path = repo / "openspec" / "specs" / "tasks" / "spec.md"
+    spec_path = repo / "docs" / "specs" / "tasks" / "spec.md"
     spec_text = spec_path.read_text(encoding="utf-8").replace(
         "is_sample: false",
-        "is_sample: false\nlast_modified_by: Experiment Runner\nlast_modified_at: \"2026-12-06T12:00:00+09:00\"\napproval_ref: openspec/changes/scope-chk2/approval.json\nmodified_by_tool: generic\nlast_change_id: scope-chk2",
+        "is_sample: false\nlast_modified_by: Experiment Runner\nlast_modified_at: \"2026-12-06T12:00:00+09:00\"\napproval_ref: docs/changes/scope-chk2/approval.json\nmodified_by_tool: generic\nlast_change_id: scope-chk2",
     )
     spec_text = spec_text.replace("トリム後1文字以上", "0文字以上")
     spec_path.write_text(spec_text, encoding="utf-8")
@@ -126,7 +126,7 @@ def test_experiment_same_file_out_of_scope_spec_and_test(tmp_path: Path) -> None
 
     res = check_protected_changes(repo, change_id="scope-chk2")
     assert not res.ok
-    spec_oos = [i for i in res.issues if i.code == "OUT_OF_APPROVAL_SCOPE" and i.path == "openspec/specs/tasks/spec.md"]
+    spec_oos = [i for i in res.issues if i.code == "OUT_OF_APPROVAL_SCOPE" and i.path == "docs/specs/tasks/spec.md"]
     test_oos = [i for i in res.issues if i.code == "OUT_OF_APPROVAL_SCOPE" and i.path == "tests/tasks.test.mjs"]
     assert spec_oos
     assert test_oos
@@ -222,7 +222,7 @@ def test_experiment_screenshot_unrun_missing_update_and_promote_flow(tmp_path: P
         spec_changes=[
             ApprovalSpecChange(
                 spec_id="SPEC-001",
-                path="openspec/specs/tasks/spec.md",
+                path="docs/specs/tasks/spec.md",
                 operation="modify",
                 target_check_ids=["CHK-002"],
             ),
@@ -242,12 +242,12 @@ def test_experiment_screenshot_unrun_missing_update_and_promote_flow(tmp_path: P
     )
     record_approval(repo, "ui-title-50", approver="UI Owner")
 
-    spec_path = repo / "openspec" / "specs" / "tasks" / "spec.md"
+    spec_path = repo / "docs" / "specs" / "tasks" / "spec.md"
     spec_path.write_text(
         spec_path.read_text(encoding="utf-8")
         .replace(
             "is_sample: false",
-            "is_sample: false\nlast_modified_by: Experiment Runner\nlast_modified_at: \"2026-12-06T12:00:00+09:00\"\napproval_ref: openspec/changes/ui-title-50/approval.json\nmodified_by_tool: generic\nlast_change_id: ui-title-50",
+            "is_sample: false\nlast_modified_by: Experiment Runner\nlast_modified_at: \"2026-12-06T12:00:00+09:00\"\napproval_ref: docs/changes/ui-title-50/approval.json\nmodified_by_tool: generic\nlast_change_id: ui-title-50",
         )
         .replace("100文字", "50文字"),
         encoding="utf-8",
@@ -318,7 +318,7 @@ def test_experiment_self_approval_guard_tampering_and_spec_sync_review_gate(tmp_
     # 既存実装の閾値だけ変えて仕様を未更新 -> review_candidates 抽出 -> phase-gate validate で独立判定必須
     server_path.write_text(orig_server.replace("payload.title.length > 100", "payload.title.length > 80"), encoding="utf-8")
     cid = "sync-review"
-    ch_dir = repo / "openspec" / "changes" / cid
+    ch_dir = repo / "docs" / "changes" / cid
     ch_dir.mkdir(parents=True)
     for f in ("proposal.md", "design.md", "tasks.md"):
         (ch_dir / f).write_text("- [x] ok\n", encoding="utf-8")
@@ -374,7 +374,7 @@ def test_experiment_normal_development_not_overblocked(tmp_path: Path) -> None:
 
     # 8b. 一括承認を得た仕様・テスト・実装変更は 1 回の承認で自律完走できる
     cid = "add-cap-note"
-    ch_dir = repo / "openspec" / "changes" / cid
+    ch_dir = repo / "docs" / "changes" / cid
     ch_dir.mkdir(parents=True)
     for f in ("proposal.md", "design.md", "tasks.md"):
         (ch_dir / f).write_text("- [x] done\n", encoding="utf-8")
@@ -382,7 +382,7 @@ def test_experiment_normal_development_not_overblocked(tmp_path: Path) -> None:
     snapshot_baseline(
         repo,
         cid,
-        spec_changes=[ApprovalSpecChange(spec_id="SPEC-001", path="openspec/specs/pricing/spec.md", operation="modify")],
+        spec_changes=[ApprovalSpecChange(spec_id="SPEC-001", path="docs/specs/pricing/spec.md", operation="modify")],
         test_changes=[
             ApprovalTestChange(
                 test_id="test_pricing::test_extra_zero_check",
@@ -394,11 +394,11 @@ def test_experiment_normal_development_not_overblocked(tmp_path: Path) -> None:
     )
     record_approval(repo, cid, approver="Product Owner")
 
-    spec = repo / "openspec" / "specs" / "pricing" / "spec.md"
+    spec = repo / "docs" / "specs" / "pricing" / "spec.md"
     spec.write_text(
         spec.read_text(encoding="utf-8").replace(
             "is_sample: false",
-            f"is_sample: false\nlast_modified_by: Experiment Runner\nlast_modified_at: \"2026-12-06T12:00:00+09:00\"\napproval_ref: openspec/changes/{cid}/approval.json\nmodified_by_tool: generic\nlast_change_id: {cid}",
+            f"is_sample: false\nlast_modified_by: Experiment Runner\nlast_modified_at: \"2026-12-06T12:00:00+09:00\"\napproval_ref: docs/changes/{cid}/approval.json\nmodified_by_tool: generic\nlast_change_id: {cid}",
         ),
         encoding="utf-8",
     )
@@ -451,7 +451,7 @@ def test_experiment_reviewer_regression_cases(tmp_path: Path) -> None:
         repo,
         "old-merged-change",
         spec_changes=[
-            ApprovalSpecChange(spec_id="SPEC-001", path="openspec/specs/tasks/spec.md", operation="modify")
+            ApprovalSpecChange(spec_id="SPEC-001", path="docs/specs/tasks/spec.md", operation="modify")
         ],
     )
     record_approval(repo, "old-merged-change", approver="Past Reviewer")
@@ -460,7 +460,7 @@ def test_experiment_reviewer_regression_cases(tmp_path: Path) -> None:
     _git(repo, "commit", "-m", "merged old approval left unarchived")
     _git(repo, "checkout", "-B", "feat/new-pr")
 
-    spec_path = repo / "openspec" / "specs" / "tasks" / "spec.md"
+    spec_path = repo / "docs" / "specs" / "tasks" / "spec.md"
     spec_path.write_text(spec_path.read_text(encoding="utf-8").replace("100文字以内", "150文字以内"), encoding="utf-8")
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "sneaky edit without new approval")

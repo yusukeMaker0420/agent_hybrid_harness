@@ -2,7 +2,7 @@ schema_version: 1
 operations:
   - operation: create-task
     source:
-      path: contracts/openapi.yaml
+      path: docs/contracts/openapi.yaml
       schema_name: TaskRecord
     target:
       path: db/tasks.sqlite3

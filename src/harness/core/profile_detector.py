@@ -113,7 +113,11 @@ def detect_project_profile(project_root: Path) -> DetectionReport:
         if any(fw in deps for fw in ("react", "next", "vue", "svelte", "astro")) or (project_root / "public").is_dir():
             has_ui = True
             project_type = "web_app"
-        if any(fw in deps for fw in ("express", "fastify", "hono")) or (project_root / "contracts").is_dir():
+        if (
+            any(fw in deps for fw in ("express", "fastify", "hono"))
+            or (project_root / "docs" / "contracts").is_dir()
+            or (project_root / "contracts").is_dir()
+        ):
             has_api = True
             if project_type == "other":
                 project_type = "api_server"
@@ -210,6 +214,39 @@ def detect_project_profile(project_root: Path) -> DetectionReport:
     if project_type in ("cli", "library", "other") or not methods:
         methods.append("cli")
 
+    # 9. 既存プロジェクトのレガシー配置（openspec/ ・ ルート contracts/）を自動検出して維持
+    specs_dir = "docs/specs"
+    changes_dir = "docs/changes"
+    contracts_dir = "docs/contracts"
+    protected_specs = ["docs/specs/**", "docs/screens/*.md", "docs/overview/**"]
+    protected_contracts = [
+        "docs/contracts/**",
+        "**/openapi*.yaml",
+        "**/openapi*.yml",
+        "**/openapi*.json",
+        "db/migrations/**",
+        "**/*.sql",
+    ]
+    protected_gates = [
+        "harness.yaml",
+        ".harness/profile.yaml",
+        ".harness/config/**/*.yaml",
+        ".harness/config/**/*.yml",
+        "mkdocs.yml",
+    ]
+    # Why: 既定値を docs/ 配下に統一したあとも、OpenSpec CLI 併用や既存導入済みリポジトリの
+    # 配置を無断で切り替えないため、旧配置のみが存在する場合だけ自動継承する。
+    if (project_root / "openspec" / "specs").is_dir() and not (project_root / "docs" / "specs").is_dir():
+        specs_dir = "openspec/specs"
+        changes_dir = "openspec/changes"
+        protected_specs.append("openspec/specs/**")
+        protected_gates.append("openspec/config.yaml")
+        signals.append("Legacy OpenSpec directory (openspec/specs/) detected; preserving paths")
+    if (project_root / "contracts").is_dir() and not (project_root / "docs" / "contracts").is_dir():
+        contracts_dir = "contracts"
+        protected_contracts.append("contracts/**")
+        signals.append("Legacy contracts directory (contracts/) detected; preserving paths")
+
     # テスト保護パスの調整
     protected_tests = [f"{tr.rstrip('/')}/**" for tr in test_roots]
     for common in ("**/*.test.*", "**/*.spec.*"):
@@ -231,6 +268,9 @@ def detect_project_profile(project_root: Path) -> DetectionReport:
         paths=ProjectPathsConfig(
             source_roots=source_roots,
             test_roots=test_roots,
+            specs_dir=specs_dir,
+            changes_dir=changes_dir,
+            contracts_dir=contracts_dir,
         ),
         commands=ProjectCommandsConfig(
             test=test_cmd,
@@ -239,7 +279,12 @@ def detect_project_profile(project_root: Path) -> DetectionReport:
             build=build_cmd,
             static_analysis=static_cmd,
         ),
-        protected_paths=ProtectedPathsConfig(tests=protected_tests),
+        protected_paths=ProtectedPathsConfig(
+            specs=protected_specs,
+            contracts=protected_contracts,
+            tests=protected_tests,
+            gates_and_runners=protected_gates,
+        ),
         acceptance=AcceptanceConfig(methods=methods),
         adapters=AdaptersConfig(optional_tech_adapters=optional_adapters),
     )

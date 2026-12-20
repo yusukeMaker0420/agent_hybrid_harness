@@ -31,7 +31,7 @@ from harness.core.git_ops import (
     read_file_at_ref,
 )
 from harness.core.paths import normalize_rel_path
-from harness.validation.contract_validator import CONTRACT_MATRIX_REL, ContractMatrix
+from harness.validation.contract_validator import ContractMatrix, contract_matrix_rel
 from harness.validation.spec_validator import CHECK_ID_RE, check_specs
 
 UI_EXTS = {".html", ".htm", ".css", ".scss", ".jsx", ".tsx", ".vue", ".svelte"}
@@ -122,8 +122,8 @@ def _load_openapi_paths(repo_root: Path, contracts_dir: str) -> set[str]:
     return paths
 
 
-def _load_table_mapped_columns(repo_root: Path) -> dict[str, set[str]]:
-    matrix_path = repo_root / CONTRACT_MATRIX_REL
+def _load_table_mapped_columns(repo_root: Path, contracts_dir: str) -> dict[str, set[str]]:
+    matrix_path = repo_root / contract_matrix_rel(contracts_dir)
     if not matrix_path.is_file():
         return {}
     try:
@@ -223,7 +223,7 @@ def check_spec_sync(
             impl_files.append(rel_path)
 
     _, docs = check_specs(repo_root, run_openspec_cli=False)
-    table_cols = _load_table_mapped_columns(repo_root)
+    table_cols = _load_table_mapped_columns(repo_root, profile.paths.contracts_dir)
     openapi_paths = _load_openapi_paths(repo_root, profile.paths.contracts_dir)
     screen_expectations = _extract_screen_doc_expectations(repo_root, profile.paths.screens_dir)
 
@@ -271,7 +271,7 @@ def check_spec_sync(
                         code="UNDECLARED_CHECK_ID_IN_CODE",
                         severity="error",
                         path=rel_path,
-                        message=f"コード内のチェックID '{cid}' が正式仕様（openspec/specs/）に定義されていません。",
+                        message=f"コード内のチェックID '{cid}' が正式仕様（{profile.paths.specs_dir}/）に定義されていません。",
                     )
                 )
 

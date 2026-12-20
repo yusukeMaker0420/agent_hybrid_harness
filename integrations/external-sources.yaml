@@ -15,7 +15,7 @@ sources:
       - "integrations/licenses/openspec-MIT.txt"
       - "src/harness/validation/spec_validator.py"
     status: integrated_optional_cli
-    notes: "正式仕様・変更提案ディレクトリ構造（openspec/specs, openspec/changes）の標準化と任意 CLI strict 検証連携。標準の検証では CLI を実行しない。再配布ではなく npm 外部依存として導入する。"
+    notes: "任意の OpenSpec CLI strict 検証連携。既定の配置先は docs/ 配下（docs/specs, docs/changes）で、OpenSpec CLI 併用時は harness.yaml の paths.* で openspec/specs, openspec/changes を指定する。標準の検証では CLI を実行しない。再配布ではなく npm 外部依存として導入する。"
 
   - id: mkdocs-material
     name: MkDocs Material

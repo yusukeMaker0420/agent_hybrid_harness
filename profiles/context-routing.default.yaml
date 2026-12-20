@@ -20,10 +20,10 @@ domains:
 
   spec-authoring:
     rule: ".harness/rules/spec-authoring.md"
-    cursor_globs: ["openspec/specs/**/*.md", "openspec/changes/**/*.md"]
+    cursor_globs: ["docs/specs/**/*.md", "docs/changes/**/*.md"]
     cursor_description: "仕様書作成規範（単一正本・path:line根拠・UNKNOWN明示）"
     trigger_keywords: ["仕様", "spec", "要件", "openspec", "受け入れ条件"]
-    trigger_paths: ["openspec/specs/", "openspec/changes/"]
+    trigger_paths: ["docs/specs/", "docs/changes/"]
     trigger_stages: ["request_and_spec", "spec_check"]
     depends_on_rules: ["pr-change-management"]
     skills: ["spec-review"]
@@ -31,10 +31,10 @@ domains:
 
   check-spec:
     rule: ".harness/rules/check-spec.md"
-    cursor_globs: ["openspec/specs/**/*.md"]
+    cursor_globs: ["docs/specs/**/*.md"]
     cursor_description: "チェック仕様記述規範（CHK-XXX・フローチャート・判断表・DB/API集約）"
     trigger_keywords: ["チェック", "CHK-", "判定", "フローチャート", "判断表", "バリデーション", "入力チェック"]
-    trigger_paths: ["openspec/specs/"]
+    trigger_paths: ["docs/specs/"]
     trigger_stages: ["request_and_spec"]
     depends_on_rules: ["spec-authoring"]
     skills: ["spec-review"]
@@ -64,10 +64,10 @@ domains:
 
   data-api-integrity:
     rule: ".harness/rules/data-api-integrity.md"
-    cursor_globs: ["contracts/**/*", "db/**/*", "**/openapi*"]
+    cursor_globs: ["docs/contracts/**/*", "db/**/*", "**/openapi*"]
     cursor_description: "DB・API・データ契約整合性規範（項目欠落・トランザクション・権限・テナント分離）"
     trigger_keywords: ["DB", "データベース", "テーブル", "カラム", "SQL", "SQLite", "API", "OpenAPI", "契約", "マイグレーション", "トランザクション", "冪等"]
-    trigger_paths: ["contracts/", "db/"]
+    trigger_paths: ["docs/contracts/", "db/"]
     trigger_stages: ["impact_compatibility_and_plan"]
     depends_on_rules: ["check-spec", "security"]
     skills: ["impact-analysis"]
@@ -86,10 +86,10 @@ domains:
 
   security:
     rule: ".harness/rules/security.md"
-    cursor_globs: ["contracts/**/*", "db/**/*", ".github/**/*"]
+    cursor_globs: ["docs/contracts/**/*", "db/**/*", ".github/**/*"]
     cursor_description: "安全性・危険操作制御規範（本番隔離・権限制御・シークレット保護・入力奪取禁止）"
     trigger_keywords: ["権限", "認可", "認証", "テナント", "セキュリティ", "security", "シークレット", "本番", "クラウド", "IAM"]
-    trigger_paths: ["contracts/", "db/", ".github/"]
+    trigger_paths: ["docs/contracts/", "db/", ".github/"]
     trigger_stages: []
     depends_on_rules: []
     skills: ["protected-change-validation"]
@@ -97,10 +97,10 @@ domains:
 
   pr-change-management:
     rule: ".harness/rules/pr-change-management.md"
-    cursor_globs: [".github/**/*", "openspec/changes/**/approval.json"]
+    cursor_globs: [".github/**/*", "docs/changes/**/approval.json"]
     cursor_description: "一括承認・変更者記録・差分説明規範"
     trigger_keywords: ["承認", "PR", "差分", "review-diff", "仕様変更", "テスト変更"]
-    trigger_paths: ["openspec/", "tests/", "docs/screens/", ".github/"]
+    trigger_paths: ["docs/specs/", "docs/changes/", "docs/screens/", "docs/contracts/", "tests/", ".github/"]
     trigger_stages: ["batch_approval", "quality_gate_and_docs"]
     depends_on_rules: []
     skills: ["change-approval-batch", "protected-change-validation", "diff-explain"]

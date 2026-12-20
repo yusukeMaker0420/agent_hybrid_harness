@@ -26,11 +26,12 @@ readable_paths:
   - "**/*"
 editable_paths:
   - artifacts/
-  - openspec/changes/
+  - docs/changes/
 forbidden_paths:
   - src/
   - tests/
-  - openspec/specs/
+  - docs/specs/
+  - docs/contracts/
 forbidden_actions:
   - AI自己承認やサブエージェントによる承認記録生成
   - 最初の依頼のみを仕様・テスト変更の詳細承認とみなすこと

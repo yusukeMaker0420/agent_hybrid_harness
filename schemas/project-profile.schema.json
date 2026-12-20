@@ -40,10 +40,10 @@
       "properties": {
         "source_roots": { "type": "array", "items": { "type": "string" } },
         "test_roots": { "type": "array", "items": { "type": "string" } },
-        "specs_dir": { "type": "string", "default": "openspec/specs" },
-        "changes_dir": { "type": "string", "default": "openspec/changes" },
+        "specs_dir": { "type": "string", "default": "docs/specs" },
+        "changes_dir": { "type": "string", "default": "docs/changes" },
         "screens_dir": { "type": "string", "default": "docs/screens" },
-        "contracts_dir": { "type": "string", "default": "contracts" },
+        "contracts_dir": { "type": "string", "default": "docs/contracts" },
         "artifacts_dir": { "type": "string", "default": "artifacts" }
       }
     },

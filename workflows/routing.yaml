@@ -45,7 +45,7 @@ classification_rules:
       - 冪等
       - 削除
     trigger_paths:
-      - "contracts/"
+      - "docs/contracts/"
       - "db/"
       - "db/migrations/"
       - ".github/"

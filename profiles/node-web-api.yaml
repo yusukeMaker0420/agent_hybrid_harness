@@ -13,10 +13,10 @@ project:
 paths:
   source_roots: [src]
   test_roots: [tests]
-  specs_dir: openspec/specs
-  changes_dir: openspec/changes
+  specs_dir: docs/specs
+  changes_dir: docs/changes
   screens_dir: docs/screens
-  contracts_dir: contracts
+  contracts_dir: docs/contracts
   artifacts_dir: artifacts
 commands:
   test: ["node", "scripts/run-tests.mjs"]

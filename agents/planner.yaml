@@ -12,19 +12,20 @@ responsibilities:
   - 段階的な実装計画（design.md / tasks.md）とテスト戦略（単体・結合・契約・重要E2Eの配分）を設計する
   - 互換性リスク、データ整合性リスク、ロールバック手順を明文化する
 inputs:
-  - openspec/changes/<change-id>/proposal.md
+  - docs/changes/<change-id>/proposal.md
   - ソースコード・既存テスト・契約定義
 outputs:
-  - openspec/changes/<change-id>/design.md
-  - openspec/changes/<change-id>/tasks.md
+  - docs/changes/<change-id>/design.md
+  - docs/changes/<change-id>/tasks.md
 readable_paths:
   - "**/*"
 editable_paths:
-  - openspec/changes/
+  - docs/changes/
 forbidden_paths:
   - src/
   - tests/
-  - openspec/specs/
+  - docs/specs/
+  - docs/contracts/
 forbidden_actions:
   - 依頼範囲外の大規模リファクタリング計画の無断混入
   - 不要な設計パターンや過剰なE2E計画の押し付け

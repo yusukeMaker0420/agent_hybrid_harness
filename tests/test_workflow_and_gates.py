@@ -82,7 +82,7 @@ def test_phase_gate_normal_and_missing_steps_and_self_review(tmp_path: Path) -> 
     # plan 成果物欠落は FAIL
     assert not evaluate_phase_gate(repo, "plan", cid).ok
 
-    change_dir = repo / "openspec" / "changes" / cid
+    change_dir = repo / "docs" / "changes" / cid
     change_dir.mkdir(parents=True)
     for fname in ("proposal.md", "design.md", "tasks.md"):
         (change_dir / fname).write_text("- [x] done\n", encoding="utf-8")
@@ -183,7 +183,7 @@ def test_zero_tests_missing_results_and_stale_validation_rejected(tmp_path: Path
 def test_workflow_start_and_resume_revalidation(tmp_path: Path) -> None:
     """中断後の再開（resume）で基準コミット・実差分・承認整合性・鮮度が再検証されること。"""
     repo = _init_min_repo(tmp_path)
-    change_dir = repo / "openspec" / "changes" / "resume-case"
+    change_dir = repo / "docs" / "changes" / "resume-case"
     change_dir.mkdir(parents=True)
     for fname in ("proposal.md", "design.md", "tasks.md"):
         (change_dir / fname).write_text("- [ ] wip\n", encoding="utf-8")
