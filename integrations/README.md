@@ -1,25 +1,64 @@
-# External OSS Integrations (`integrations/`)
+# 社内導入の審査資料（0.2.0）
 
-`guarded-ai-dev-harness` integrates with established open-source engineering tools rather than reinventing their responsibilities. At the same time, **the harness's approval, quality, and safety guards always take precedence** when any upstream default conflicts with guarded development rules.
+## 利用許可と対象範囲
 
-## Responsibility Matrix
+本体の独自部分は [LICENSE](../LICENSE) に従い、原則として無断利用を禁止しています。会社の業務で利用する場合も、権利者が書面で許可した法人と利用範囲に限ります。この資料やリポジトリの公開によって許可を付与することはありません。許可の記録は非公開で管理してください。
 
-| OSS | License | Dependency Type | Distribution Mode | Responsibility | Conflict Resolution / Priority Rule |
-|---|---|---|---|---|---|
-| **OpenSpec** (`@fission-ai/openspec` `2.3.0`) | MIT | Optional | External npm dependency | Official spec (`openspec/specs/`) and change proposal (`openspec/changes/`) convention & strict CLI validation | Harness `spec-check` and `approval check` enforce `path:line` evidence, `CHK-XXX` consistency, and human batch approval before modifying specs. |
-| **Superpowers** (`obra/superpowers` `7.0.2`) | MIT | Optional | External companion skills (not re-bundled) | Brainstorming, planning, TDD, systematic debugging, parallel agent workflows | Plan outputs are consolidated under `openspec/changes/<id>/` (no duplicate plan folders). Batch approval is required before touching protected tests/specs. |
-| **AWS Reverse Spec Flow** (`2.2.1`) | MIT-0 | Required (ported) | Ported Python logic (`reverse_spec.py`, `spec_validator.py`) | Denominator code graph, `path:line` evidence citations, `UNKNOWN` tracking, legacy/target comparison | Extracted facts are marked `observed_from_code` and never promoted to `approved` without human approval. |
-| **AWS SpecShip** (`3c75e79f5d5b`) | MIT | Required (ported) | Ported Python logic (`phase_gate.py`, `integrity.py`) | Phase progression (`RECON/PLAN/APPROVAL/BUILD/VALIDATE/RECOVER/SHIP/RESUME`), independent review, repair caps, SHA-256 manifest | **Critical Override**: SpecShip's autonomous mode MUST NOT bypass batch approval for specs/tests/screenshots or override a failed mechanical quality gate. |
-| **gstack** (`garrytan/gstack`) | MIT | Optional | **Not installed / not bundled** (guide only) | Optional companion review/security/QA skills | Install externally with a pinned commit if desired. Never reported as installed unless present locally; harness guards remain authoritative. |
-| **MkDocs Material** (`9.8.2`) + **Mermaid** | MIT | Optional (`[docs]` / `[full]`) | External Python dependency + portal runtime | Human-readable specification portal with Japanese/English search and diagrams | Generated `artifacts/portal-src/` and `site/` are derived outputs only and never edited manually. |
+元の Unity プロジェクトから引き継いだ自作部分については、権利者から許可可能との申告を受けています。第三者のライブラリ、AI サービス、開発ツールはそれぞれの条件に従います。会社の OSS 審査や法務確認の要否は導入先が判断します。
 
-## Excluded Reference-Project Components
+## 外部スキルと実装の来歴
 
-During generalization from the reference Unity project, the following components were **explicitly excluded**:
-- `Unity Official Agent Skills` & `Unity Official Agent Plugin` (`LicenseRef-Unity-Companion-License`) — excluded due to proprietary companion license terms and engine-specific scope.
-- Any game source code, Unity assets, game-specific specs/tests, and local personal model cache identifiers.
+| 0.1 系での記録 | 0.2 系の実装と確認方法 |
+|---|---|
+| [AWS SpecShip](https://github.com/aws-samples/sample-specship)（MIT、記録上のコミット `3c75e79f5d5b`） | 8 工程の必要条件を表で定義し、承認、状態、修復回数、独立レビューを照合します。保護ファイルの一覧を SHA-256 記録と比較します。工程の省略、上限超過、状態や検証記録の破損、ファイルの欠落・追加をテストします。 |
+| [AWS Reverse Spec Flow](https://github.com/aws-samples/sample-reverse-spec-flow)（MIT-0、記録上のコミット `caa0a9d147b7`） | Python の構文木と言語別の抽出規則で一覧を作成し、仕様 ID、旧新の名前とルートの差、根拠行、未確定項目を検査します。仕様復元の手順も書き直しました。 |
+| Superpowers（外部スキルの任意参照）、gstack（案内のみ） | 不具合の切り分けとテスト先行の作業手順を同梱しました。16 スキルの同期と、各工程が参照するスキルの存在をテストします。外部スキルの取得や呼び出しは不要です。 |
 
-## Protecting Custom Safety Rules Across OSS Updates
+旧版のコードとテストを確認してから対象処理を再実装しました。旧版を見ない独立チームによるクリーンルーム開発や、原著作物との全面的な類似性調査は行っていません。過去の出典とライセンス文は [NOTICE](../NOTICE) と [licenses](licenses/) に残しています。互換性のため旧設定名や型名が一部残ります。導入先で利用者自身が追加したスキルは管理対象外です。
 
-- Upstream tools are never allowed to overwrite `.harness/rules/`, `harness.yaml`, `.githooks/`, or `src/harness/`.
-- `guarded-harness update` inspects file hashes before applying changes, preserves `harness.yaml` and `.harness/models.local.yaml`, and halts unless `--approve-guard-update` is explicitly supplied when guard files change.
+## 実行時の依存関係と通信
+
+[Python パッケージ一覧](python-dependencies.csv) は Windows、Python 3.12.1 の検証環境で `[full]` を解決した結果です。版、直接・間接の区別、配布メタデータに記載されたライセンス、依存元を記録しています。環境により解決結果は変わります。
+
+| 構成 | 直接依存 | 間接依存の追加数 |
+|---|---|---|
+| 標準 | Pydantic、PyYAML、Typer、Rich、jsonschema | 14 |
+| `[docs]` | MkDocs、MkDocs Material、pymdown-extensions | 23 |
+| `[visual]` | Pillow | 0 |
+
+- `[full]` は合計 46 パッケージです。wheel は依存ライブラリを別途インストールする形式です。CSV は Python 実行時パッケージの一覧です。ネイティブライブラリ、生成サイトのテーマ資産、ビルド・テスト環境や対象製品の依存は別途確認してください。
+- インストール時は pip の設定先にアクセスします。承認済みの wheel を揃えれば `--no-index --find-links` で導入できます。開発時には Git、署名確認時には OpenSSH、対象プロジェクトに応じて実行環境が必要です。生成する GitHub Actions は外部アクションと pip を使います。
+- 標準の仕様検査はローカルで動作します。OpenSpec CLI の追加検証は `--openspec-cli` または従来の必須化設定で有効になります。既存の必須化設定は更新時に維持します。
+- ポータルの図は既定でソースを表示します。テーマの外部フォントを無効にしています。`harness.yaml` で `external_oss.mermaid_cdn: true`（下記）を設定して再生成すると、閲覧時にブラウザーが unpkg から Mermaid 11 を取得します。外部スクリプトを許可できる環境でのみ有効にしてください。
+- AI ツール、任意の CLI、プロジェクトのコマンド、文書内の外部画像などの通信を本体で遮断する機能はありません。
+
+```yaml
+external_oss:
+  mermaid_cdn: true
+```
+
+Python 一覧を再作成する場合は対象の `[full]` インストール環境で `python integrations/inventory.py` を実行し、標準出力の CSV を比較してください。スクリプトはインストール済みの配布メタデータを参照します。各パッケージのライセンス原文が優先されます。
+
+## 旧版との判定の違い
+
+壊れた最新検証記録、変更 ID や工程種別が異なるレビュー、同一問題の修復上限を超えた再開も停止します。仕様への影響を確認する候補がある場合は、更新したか、更新しない根拠を明示してください。Python の構文解析では、コメントや文字列中の関数定義に似た文字列を除外します。ソースルートの重複による同一ファイルの二重計上も防ぎます。
+
+## 導入済みプロジェクトの更新
+
+0.2 系をインストールし、対象のルートで以下を順に実行します。2 行目は更新内容を確認し、ガードの更新が承認された場合に限ります。
+
+```sh
+guarded-harness update --dry-run
+guarded-harness update --approve-guard-update
+guarded-harness sync --check
+guarded-harness validate --strict
+```
+
+既存の `harness.yaml`、ローカルモデル設定、正式仕様、承認記録は維持します。旧スキルの有効化フラグは読み込み時に無視し、工程の `specship_phase` は `phase` として解釈します。新たに作成する設定に旧スキルのフラグは含めません。更新後は古い品質ゲート結果を使い回さず再検証してください。
+
+## 動作確認の記録
+
+- Windows、Python 3.12.1、Node.js 24.22.1、Git 2.51.0 で検証しました。旧版 `cc02899` の 38 件と追加の 8 件が 0.2.0 の wheel を入れた別環境で合格しました。Python CLI と Node.js Web API・SQLite のサンプル、画像比較、仕様ポータル生成を含みます。
+- 0.1.0 で初期化した検証用プロジェクトでは、0.2.0 の更新対象が 11 ファイル、未承認時は停止、承認後は全 16 スキルの同期成功、再更新の差分は 0 件でした。`harness.yaml` のバイト列は更新前後で一致しました。
+- 両サンプルで生成時刻を除くコードグラフ、次の仕様 ID、仕様検証の合否、未確定件数と指摘コードが旧版と一致しました。Web サンプルの生成 HTML では、既定設定の外部スクリプト・スタイル・画像参照は 0 件でした。CDN 有効時は Mermaid のスクリプト参照を確認しました。
+- 実際の AI サービス上での回答品質、各社のアクセス制御、実機の Unity Editor、他 OS はこの試験の対象外です。

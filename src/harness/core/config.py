@@ -231,7 +231,12 @@ def load_workflows(project_root: Path) -> dict[str, dict[str, Any]]:
     wf_dir = _resolve_asset_dir(project_root, ".harness/workflows", "workflows")
     if wf_dir is None:
         return {}
-    return {path.stem: load_yaml_file(path) for path in sorted(wf_dir.glob("*.yaml"))}
+    definitions = {path.stem: load_yaml_file(path) for path in sorted(wf_dir.glob("*.yaml"))}
+    for workflow in definitions.values():
+        for stage in workflow.get("stages", []):
+            if "specship_phase" in stage:
+                stage.setdefault("phase", stage.pop("specship_phase"))
+    return definitions
 
 
 def load_external_sources(project_root: Path) -> ExternalSourcesManifest:

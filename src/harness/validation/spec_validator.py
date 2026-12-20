@@ -32,12 +32,10 @@ from harness.core.models import (
 )
 from harness.core.paths import ensure_within_repo, normalize_rel_path
 
-EVIDENCE_RE = re.compile(r"^(.+):(\d+)$")
 REQUIREMENT_RE = re.compile(r"^###\s+Requirement:\s+", re.MULTILINE)
 SCENARIO_RE = re.compile(r"^####\s+Scenario:\s+", re.MULTILINE)
 WHEN_RE = re.compile(r"\*\*WHEN\*\*")
 THEN_RE = re.compile(r"\*\*THEN\*\*")
-UNKNOWN_RE = re.compile(r"\bUNKNOWN\b|未確定|要確認")
 CHECK_ID_RE = re.compile(r"\b(CHK-(?:[A-Z0-9]+-)*\d+)\b")
 DATA_ID_RE = re.compile(r"\b(DATA-(?:[A-Z0-9]+-)*\d+)\b")
 API_ID_RE = re.compile(r"\b(API-(?:[A-Z0-9]+-)*\d+)\b")
@@ -242,22 +240,54 @@ def _extract_extended_spec_metadata(
 
 
 def validate_evidence_reference(repo_root: Path, ref: str) -> str | None:
-    """`path:line` 形式の根拠参照がリポジトリ内に実在し、行番号が有効範囲か検証する。"""
-    match = EVIDENCE_RE.match(ref.strip())
-    if not match:
-        return f"根拠参照 '{ref}' は `path:line` 形式である必要があります。"
-    rel_file, line_str = match.group(1), match.group(2)
-    line_num = int(line_str)
+    """Resolve one citation without loading the entire referenced file."""
+    filename, _, number = ref.strip().rpartition(":")
+    if not filename or ":" in filename or not number.isdecimal():
+        return f"path:line の形式で根拠を指定してください ({ref})"
     try:
-        target = ensure_within_repo(repo_root, rel_file, forbid_symlinks=True)
-    except ValueError as exc:
-        return str(exc)
-    if not target.is_file():
-        return f"根拠ファイルが存在しません: {rel_file}"
-    total_lines = len(target.read_text(encoding="utf-8", errors="replace").splitlines())
-    if line_num < 1 or line_num > max(total_lines, 1):
-        return f"根拠行番号が範囲外です: {ref} (全 {total_lines} 行)"
-    return None
+        row = int(number)
+        source = ensure_within_repo(repo_root, filename, must_exist=True)
+        if row > 0:
+            with source.open(encoding="utf-8", errors="replace") as lines:
+                for index, _line in enumerate(lines, start=1):
+                    if index == row:
+                        return None
+                # Existing specifications can cite an empty file at its first line.
+                if row == 1:
+                    return None
+    except (ValueError, OSError) as error:
+        return f"{ref} を参照できません ({error})"
+    return f"指定行が範囲外です ({ref})"
+
+
+def _uncertainties(body: str) -> int:
+    return sum(body.count(marker) for marker in ("未確定", "要確認")) + sum(
+        1 for _ in re.finditer(r"(?<!\w)UNKNOWN(?!\w)", body)
+    )
+
+
+def _audit_sources(
+    root: Path, spec: SpecFrontmatter, filename: str, required: bool, unresolved: int,
+) -> list[SpecValidationIssue]:
+    findings: list[SpecValidationIssue] = []
+    if required:
+        for citation in spec.evidence:
+            problem = validate_evidence_reference(root, citation)
+            if problem:
+                findings.append(SpecValidationIssue(
+                    file_path=filename, severity="error", code="BROKEN_EVIDENCE", message=problem
+                ))
+        if not spec.evidence:
+            findings.append(SpecValidationIssue(
+                file_path=filename, severity="error", code="MISSING_EVIDENCE",
+                message="evidence に少なくとも1件の根拠を指定してください。",
+            ))
+    if unresolved and spec.status == "approved":
+        findings.append(SpecValidationIssue(
+            file_path=filename, severity="warning", code="APPROVED_WITH_UNKNOWN",
+            message=f"承認済みの {spec.spec_id} に未解決の記述が {unresolved} 件残っています。",
+        ))
+    return findings
 
 
 def _validate_api_contracts(
@@ -380,7 +410,7 @@ def parse_and_validate_spec_file(
 
     req_names = [line.replace("### Requirement:", "").strip() for line in body.splitlines() if line.startswith("### Requirement:")]
     scen_names = [line.replace("#### Scenario:", "").strip() for line in body.splitlines() if line.startswith("#### Scenario:")]
-    unknown_count = len(UNKNOWN_RE.findall(body))
+    unknown_count = _uncertainties(body)
 
     if fm_err or raw_fm is None:
         issues.append(SpecValidationIssue(file_path=rel_path, severity="error", code="INVALID_FRONTMATTER", message=fm_err or "frontmatter 不正"))
@@ -395,22 +425,14 @@ def parse_and_validate_spec_file(
     if forbid_sample and (fm.is_sample or "SAMPLE" in fm.spec_id.upper() or "[SAMPLE]" in fm.title):
         issues.append(SpecValidationIssue(file_path=rel_path, severity="error", code="SAMPLE_IN_OFFICIAL_SPECS", message="正式仕様ディレクトリにサンプル仕様が混入しています。"))
 
-    if profile.gates.fail_on_missing_evidence_citation:
-        if not fm.evidence:
-            issues.append(SpecValidationIssue(file_path=rel_path, severity="error", code="MISSING_EVIDENCE", message="根拠（evidence: path:line）が 1 件も記載されていません。"))
-        else:
-            for ref in fm.evidence:
-                err = validate_evidence_reference(repo_root, ref)
-                if err:
-                    issues.append(SpecValidationIssue(file_path=rel_path, severity="error", code="BROKEN_EVIDENCE", message=err))
+    issues.extend(_audit_sources(
+        repo_root, fm, rel_path, profile.gates.fail_on_missing_evidence_citation, unknown_count
+    ))
 
     if not REQUIREMENT_RE.search(body):
         issues.append(SpecValidationIssue(file_path=rel_path, severity="error", code="MISSING_REQUIREMENT", message="`### Requirement:` 見出しがありません。"))
     if not SCENARIO_RE.search(body) or not WHEN_RE.search(body) or not THEN_RE.search(body):
         issues.append(SpecValidationIssue(file_path=rel_path, severity="error", code="MISSING_SCENARIO_WHEN_THEN", message="`#### Scenario:` および `**WHEN**` / `**THEN**` 記述が不足しています。"))
-
-    if fm.status == "approved" and unknown_count > 0:
-        issues.append(SpecValidationIssue(file_path=rel_path, severity="warning", code="APPROVED_WITH_UNKNOWN", message=f"approved 仕様内に未確定記述が {unknown_count} 件あります。"))
 
     if fm.last_modified_by and fm.last_modified_by.strip().lower() in {"developer-name", "example"}:
         issues.append(SpecValidationIssue(file_path=rel_path, severity="error", code="PLACEHOLDER_ATTRIBUTION", message="last_modified_by にプレースホルダ値が残っています。"))

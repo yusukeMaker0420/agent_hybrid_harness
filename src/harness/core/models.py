@@ -244,10 +244,7 @@ class ExternalOssConfig(BaseModel):
     """利用する外部OSS連携の有効/無効設定。"""
 
     openspec: bool = True
-    superpowers: bool = True
-    specship: bool = True
-    reverse_spec_flow: bool = True
-    gstack: bool = False
+    mermaid_cdn: bool = False
     mkdocs_material: bool = True
 
 
@@ -554,7 +551,10 @@ class ApprovalRecord(BaseModel):
 
 GateStatus = Literal["PASS", "FAIL", "BLOCKED", "NOT_APPLICABLE", "NOT_RUN"]
 WorkflowRoute = Literal["fast", "standard", "strict", "recovery", "refactor"]
-SpecShipPhase = Literal["recon", "plan", "approval", "build", "validate", "recover", "ship", "resume"]
+WorkflowPhase = Literal["recon", "plan", "approval", "build", "validate", "recover", "ship", "resume"]
+
+
+SpecShipPhase = WorkflowPhase  # Compatibility for pre-0.2 callers.
 
 
 class AdapterResult(BaseModel):
@@ -591,7 +591,7 @@ class GateResult(BaseModel):
 
 
 class ValidationVerdict(BaseModel):
-    """独立レビュアーの構造化判定（SpecShip 準拠・自己承認禁止）。"""
+    """独立レビュアーの構造化判定（自己承認禁止）。"""
 
     change_id: str
     workflow: WorkflowRoute
@@ -644,12 +644,12 @@ class AcceptanceReport(BaseModel):
 
 
 class PhaseGateState(BaseModel):
-    """SpecShip 統合ワークフローのフェーズ状態・修復回数管理モデル。"""
+    """ワークフローのフェーズ状態・修復回数管理モデル。"""
 
     change_id: str
     workflow: WorkflowRoute = "standard"
-    current_phase: SpecShipPhase = "plan"
-    completed_phases: list[SpecShipPhase] = Field(default_factory=list)
+    current_phase: WorkflowPhase = "plan"
+    completed_phases: list[WorkflowPhase] = Field(default_factory=list)
     base_commit: str | None = None
     repair_attempts: int = Field(default=0, ge=0)
     max_repair_cycles: int = Field(default=3, ge=1)

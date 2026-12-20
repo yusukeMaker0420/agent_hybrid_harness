@@ -8,6 +8,8 @@
 
 ---
 
+**利用には事前の書面許可が必要です。** [利用条件](LICENSE)と[導入審査資料](integrations/README.md)を確認してください。
+
 ## 最短導入手順（Quick Start）
 
 ```bash
@@ -52,7 +54,7 @@ guarded-harness validate --strict --path /path/to/your-project
   - 一括承認、部分承認（`--partial-path`）、追加承認（`approve-add`）に対応し、AI・サブエージェント識別子の自己承認、承認後の改ざん、基準ブランチからの `harness.yaml` 無効化や保護パス縮小を拒否します。
   - 承認内容の整合性ハッシュ検証（`unverified_local_claim`）と、OpenSSH 署名（`GUARDED_HARNESS_TRUST_DIR`）または信頼された CI 上の人間 PR 承認（`--ci --pr-approved-by`）による真正性証明を区別します。
   - 同一仕様ファイル内の `CHK-XXX`/`SPEC-XXX`/`preserved_specs` 単位の変更範囲と、同一テストファイル内のテスト関数変更・削除（Python/JS/TS/Go/C#）を検出し、Python、JS/TS、Go、C#、Java、PHP、Rust のテスト無効化（`skip`/`Ignore`）、弱いアサーション（`assert True` 等）、コメントアウト、同件数での厳格アサーション緩和、アサーション数の減少、品質ゲート設定の緩和（`true -> false`）を検出します。
-- AWS SpecShip / Reverse Spec Flow 統合
+- 内蔵の工程管理と仕様復元
   - `RECON` / `PLAN` / `APPROVAL` / `BUILD` / `VALIDATE` / `RECOVER` / `SHIP` / `RESUME` の 8 工程ゲート、独立レビュー（自己承認・`SKIPPED` 禁止、テスト意味確認および仕様同期判定の記録）、同一問題および全体の修復上限、SHA-256 整合性マニフェスト（空マニフェスト不合格）を実装しています。
   - 多言語コードグラフ生成（`code-graph`）、次期 `SPEC-XXX` 採番、旧新システムの独立比較差分分類に対応します。
 - DB/API 契約検証・仕様同期検査・画像差分比較
@@ -155,7 +157,7 @@ guarded-harness docs-serve --dev-addr 127.0.0.1:8000
 `schemas/project-profile.schema.json` で検証される YAML ファイルです。使用言語、テストコマンド、結果形式（`junit_xml` / `nunit_xml` / `json` / `exit_code`）、UI/DB/API の有無、保護対象パスを設定します。
 
 ### 外部 OSS との責務分担
-OpenSpec、Superpowers、AWS SpecShip、AWS Reverse Spec Flow、gstack（任意ガイドのみ・未同梱）、MkDocs Material、Mermaid との責務分担とライセンス一覧は [integrations/README.md](integrations/README.md) と `integrations/external-sources.yaml` にまとめています。外部 OSS の標準動作が本ハーネスの承認・品質・安全性ルールと競合する場合は、本ハーネスのルールを優先します。
+同梱の16スキルだけで開発手順を実行できます。工程管理、仕様復元、整合性検証は本体に実装しています。OpenSpec CLI は任意です。ポータルは既定で図のソースを表示し、`external_oss.mermaid_cdn` を有効にした場合のみ CDN から描画用スクリプトを読み込みます。[依存ライブラリ・移行手順・審査資料](integrations/README.md)も参照してください。
 
 ### 更新と撤去
 ```bash
@@ -193,7 +195,7 @@ guarded-harness uninstall
 | `docs-build` / `docs-serve` | MkDocs Material 仕様ポータルの決定生成とローカル閲覧 |
 | `report` / `review-diff` | 検収・品質レポートおよび 4 部構成レビュー用差分生成 |
 | `resume --change-id ...` | 中断作業の基準コミット・実差分・承認・鮮度の再検証 |
-| `phase-gate --phase ... --change-id ...` | SpecShip 統合フェーズ境界ゲート検証 |
+| `phase-gate --phase ... --change-id ...` | 工程ごとの成果物・承認・レビュー検証 |
 | `workflow start\|validate\|finish` | ワークフロー開始、検証実行、完了判定 |
 
 > 注記: 仕様執筆、実装、独立コードレビュー、AI 探索的テストといった AI による判断工程は AI エージェントが担当します。CLI 単体では機械的な検証・記録・同期・ビルドのみを実行します。

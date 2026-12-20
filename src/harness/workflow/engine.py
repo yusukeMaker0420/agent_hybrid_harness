@@ -124,7 +124,7 @@ def start_workflow(
     baseline_path.parent.mkdir(parents=True, exist_ok=True)
     baseline_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
-    # SpecShip 統合フェーズ状態の初期化
+    # フェーズ状態の初期化
     sfile = state_file_path(repo_root, change_id)
     if not sfile.is_file():
         state = PhaseGateState(
@@ -211,7 +211,7 @@ def inspect_resume_state(repo_root: Path, change_id: str) -> dict[str, Any]:
 
 
 def finish_workflow(repo_root: Path, change_id: str) -> dict[str, Any]:
-    """品質ゲート鮮度・承認ガード・SpecShip ship ゲート・任意署名を統合検証し完了可否を判定する。"""
+    """品質ゲート鮮度・承認ガード・ship ゲート・任意署名を統合検証し完了可否を判定する。"""
     validate_change_id(change_id)
     profile = load_project_profile(repo_root)
     wf_dir = workflow_dir(repo_root, change_id)
@@ -232,7 +232,7 @@ def finish_workflow(repo_root: Path, change_id: str) -> dict[str, Any]:
     if freshness:
         raise ValueError("; ".join(freshness))
 
-    # 2. SpecShip ship フェーズゲート（承認ガード + 修復上限 + 独立レビュー検証）
+    # 2. ship フェーズゲート（承認ガード + 修復上限 + 独立レビュー検証）
     ship_res = evaluate_phase_gate(repo_root, "ship", change_id)
     if not ship_res.ok:
         raise ValueError("; ".join(ship_res.errors))

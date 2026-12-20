@@ -145,10 +145,11 @@
       "additionalProperties": false,
       "properties": {
         "openspec": { "type": "boolean" },
-        "superpowers": { "type": "boolean" },
-        "specship": { "type": "boolean" },
-        "reverse_spec_flow": { "type": "boolean" },
-        "gstack": { "type": "boolean" },
+        "superpowers": { "type": "boolean", "deprecated": true },
+        "specship": { "type": "boolean", "deprecated": true },
+        "reverse_spec_flow": { "type": "boolean", "deprecated": true },
+        "gstack": { "type": "boolean", "deprecated": true },
+        "mermaid_cdn": { "type": "boolean", "default": false },
         "mkdocs_material": { "type": "boolean" }
       }
     },

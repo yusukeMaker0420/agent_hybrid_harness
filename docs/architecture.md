@@ -22,7 +22,7 @@ flowchart TD
     Core --> Profile["Project Profile (harness.yaml + JSON Schema)"]
     Core --> TechAdapters["Technology Adapters (adapters/base.py, adapters/command.py)"]
     TechAdapters -. optional .-> UnityOpt["Optional Unity Adapter (adapters/unity/)"]
-    Core -. optional .-> ExtOSS["External OSS (OpenSpec, Superpowers, MkDocs Material, gstack)"]
+    Core -. optional .-> ExtOSS["Optional tools (OpenSpec CLI, MkDocs Material, Pillow, Mermaid CDN)"]
 ```
 
 ### Strict Dependency Rules
@@ -36,15 +36,15 @@ flowchart TD
 |---|---|---|
 | `approval_guard.py` | Implemented & verified | **Inherited & Generalized** -> `src/harness/approval/{manager,guard}.py` (extended to Python/JS/TS/Go/C#/Java/PHP/Rust, partial & additional approvals, hostname collection removed) |
 | `deterministic_workflow.py` | Implemented & verified (Unity-coupled) | **Rebuilt Tech-Agnostic** -> `src/harness/workflow/engine.py` + `validation/quality_gate.py` (Unity removed from Core; supports both local hash-pinned and optional OpenSSH signed modes) |
-| `workflow_gate.py` | Implemented & verified (SpecShip port) | **Inherited & Extended** -> `src/harness/workflow/phase_gate.py` (8 SpecShip phases + per-issue & total repair caps) |
-| `integrity.py` | Implemented & verified (SpecShip port) | **Inherited & Generalized** -> `src/harness/guards/integrity.py` (profile-driven targets, fail-closed) |
-| `spec_validator.py` | Implemented & verified | **Inherited & Generalized** -> `src/harness/validation/spec_validator.py` (UI screens optional for non-UI projects; multi-table boundary fix) |
+| Workflow checks | Historical port in 0.1 | 0.2 evaluates phase requirements against local approval, repair and review evidence. |
+| Integrity | Historical port in 0.1 | 0.2 inventories protected files, parses saved checksums and reconciles both sets. |
+| Specification validation | Original validator with historical recovery checks | Retained project-specific contracts. Reimplemented citation resolution and unresolved item counting. |
 | `traceability.py` | Implemented & verified (C#/NUnit only) | **Rebuilt Multi-Language** -> `src/harness/validation/traceability.py` (Python/JS/TS/Go/C# + JUnit/NUnit/JSON) |
 | `deterministic_checks.py` | Implemented & verified (PNG + SQLite/OpenAPI + Unity capture) | **Split** -> `validation/contract_validator.py` + `validation/visual_validator.py` (Unity capture detached) |
 | `context_router.py` | Implemented & verified (3 routes) | **Inherited & Extended** -> `src/harness/workflow/router.py` (5 routes: `FAST/STANDARD/STRICT/RECOVERY/REFACTOR`) |
 | `sync_tools.py` | Implemented & verified | **Inherited & Generalized** -> `src/harness/adapters/agent_tools.py` + capability matrix |
 | `portal_builder.py` | Implemented & verified (game-specific nav) | **Inherited & Generalized** -> `src/harness/reporting/portal_builder.py` (profile-adaptive nav) |
-| `reverse_spec.py` | Implemented & verified (Unity C# only) | **Rebuilt Multi-Language** -> `src/harness/validation/reverse_spec.py` + legacy/target comparison |
+| Recovery | Historical port in 0.1 | 0.2 uses a source inventory, Python AST and language-specific extraction, then compares symbols and routes. |
 | `review_diff.py` & `experiment_log.py` | Implemented & verified | **Inherited & Generalized** -> `src/harness/reporting/{review_diff,metrics}.py` |
 | `unity_runner.py` & `unity_static.py` | Implemented & verified (Unity-specific) | **Isolated Optional Adapter** -> `src/harness/adapters/unity/` (game-specific identifiers stripped) |
 | `Assets/`, `ProjectSettings/`, game specs/tests/PNGs | Project-specific | **Excluded (never copied)** |

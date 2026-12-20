@@ -1,0 +1,47 @@
+package,version,group,relation,license_metadata,required_by
+annotated-doc,0.0.7,core,transitive,MIT,typer
+annotated-types,0.8.0,core,transitive,MIT,pydantic
+attrs,26.1.0,core,transitive,MIT,jsonschema referencing
+babel,2.19.0,docs,transitive,BSD-3-Clause,mkdocs-material
+backrefs,8.3.3,docs,transitive,MIT,mkdocs-material
+certifi,2026.11.20,docs,transitive,MPL-2.0,requests
+charset-normalizer,3.5.3,docs,transitive,MIT,requests
+click,8.5.1,docs,transitive,BSD-3-Clause,mkdocs
+colorama,0.4.6,core,transitive,BSD License,mkdocs mkdocs-material typer
+ghp-import,2.1.0,docs,transitive,Apache Software License,mkdocs
+idna,3.22,docs,transitive,BSD-3-Clause,requests
+jinja2,3.1.6,docs,transitive,BSD License,mkdocs mkdocs-material
+jsonschema,4.26.0,core,direct,MIT,guarded-ai-dev-harness
+jsonschema-specifications,2025.9.1,core,transitive,MIT,jsonschema
+markdown,3.11.4,docs,transitive,BSD-3-Clause,mkdocs mkdocs-material pymdown-extensions
+markdown-it-py,4.4.0,core,transitive,MIT License,rich
+markupsafe,3.0.4,docs,transitive,BSD-3-Clause,jinja2 mkdocs
+mdurl,0.1.2,core,transitive,MIT License,markdown-it-py
+mergedeep,1.3.4,docs,transitive,MIT License,mkdocs mkdocs-get-deps
+mkdocs,1.6.1,docs,direct,BSD-2-Clause,guarded-ai-dev-harness mkdocs-material
+mkdocs-get-deps,0.2.2,docs,transitive,MIT,mkdocs
+mkdocs-material,9.7.7,docs,direct,MIT,guarded-ai-dev-harness
+mkdocs-material-extensions,1.3.1,docs,transitive,MIT,mkdocs-material
+packaging,26.4,docs,transitive,Apache-2.0 OR BSD-2-Clause,mkdocs
+paginate,0.5.7,docs,transitive,MIT,mkdocs-material
+pathspec,1.1.1,docs,transitive,Mozilla Public License 2.0 (MPL 2.0),mkdocs
+pillow,12.3.0,visual,direct,MIT-CMU,guarded-ai-dev-harness
+platformdirs,4.16.0,docs,transitive,MIT,mkdocs-get-deps
+pydantic,2.14.4,core,direct,MIT,guarded-ai-dev-harness typer
+pydantic-core,2.50.5,core,transitive,MIT,pydantic
+pygments,2.21.0,core,transitive,BSD-2-Clause,mkdocs-material rich
+pymdown-extensions,10.21.3,docs,direct,MIT,guarded-ai-dev-harness mkdocs-material
+python-dateutil,4.0.0,docs,transitive,BSD-3-Clause,ghp-import
+pyyaml,6.0.5,core,direct,MIT,guarded-ai-dev-harness mkdocs mkdocs-get-deps pymdown-extensions pyyaml-env-tag
+pyyaml-env-tag,1.1,docs,transitive,MIT,mkdocs
+referencing,0.37.0,core,transitive,MIT,jsonschema jsonschema-specifications
+requests,2.34.2,docs,transitive,Apache-2.0,mkdocs-material
+rich,14.3.4,core,direct,MIT,guarded-ai-dev-harness typer
+rpds-py,2026.9.1,core,transitive,MIT,jsonschema referencing
+shellingham,1.5.4,core,transitive,ISC License,typer
+typer,0.29.5,core,direct,MIT,guarded-ai-dev-harness
+typing-extensions,4.16.0,core,transitive,PSF-2.0,pydantic pydantic-core referencing typing-inspection
+typing-inspection,0.4.5,core,transitive,MIT,pydantic
+tzdata,2026.6,docs,transitive,Apache-2.0,python-dateutil
+urllib3,2.8.1,docs,transitive,MIT,requests
+watchdog,7.1.1,docs,transitive,Apache-2.0,mkdocs

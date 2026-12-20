@@ -7,27 +7,27 @@ require_independent_reviewer: true
 
 stages:
   - id: inventory_and_graph
-    specship_phase: recon
+    phase: recon
     role: recovery-agent
     skills: [recovery-workflow]
     description: "guarded-harness code-graph で分母を確定し、ソース・設定・UI・契約・DB・既存テスト・資料を非破壊調査する。"
   - id: grounded_extraction
-    specship_phase: recon
+    phase: recon
     role: recovery-agent
     skills: [recovery-workflow, spec-review]
     description: "path:line 根拠付きで現行動作（observed_from_code）を抽出し、未確認事項を UNKNOWN として記録する。"
   - id: independent_compare
-    specship_phase: plan
+    phase: plan
     role: spec-agent
     skills: [recovery-workflow, spec-review]
     description: "複数システム比較時は旧新を独立解析したうえで差分を8分類（移植漏れ/回帰候補/意図的変更/新規/アーキ変更/資料不一致/矛盾/不明）する。"
   - id: batch_approval_for_specs
-    specship_phase: approval
+    phase: approval
     role: orchestrator
     skills: [change-approval-batch]
     description: "抽出結果から正式仕様登録または修復提案をまとめ、人間の明示承認を取得してから正式仕様へ反映する。"
   - id: portal_and_trace
-    specship_phase: ship
+    phase: ship
     role: documentation-agent
     skills: [documentation-generation, spec-traceability]
     gate_command: "guarded-harness spec-check"

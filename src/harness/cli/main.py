@@ -6,7 +6,7 @@
     開発状態確認（status）、承認管理（approval / guard）、品質ゲート（validate）、
     テスト実行（test）、仕様検証（spec-check）、トレーサビリティ（trace）、
     仕様ポータル生成・閲覧（docs-build / docs-serve）、レポート生成（report / review-diff）、
-    中断再開（resume）、SpecShip フェーズゲート（phase-gate）、メトリクス記録（metrics）を提供する。
+    中断再開（resume）、フェーズゲート（phase-gate）、メトリクス記録（metrics）を提供する。
 
 Why:
     CLI で機械実行できる検証・承認・導入・同期を単一の入口に集約し、
@@ -51,7 +51,7 @@ from harness.core.models import (
     ApprovalScreenshotChange,
     ApprovalSpecChange,
     ApprovalTestChange,
-    SpecShipPhase,
+    WorkflowPhase,
     WorkflowRoute,
 )
 from harness.core.paths import normalize_rel_path
@@ -735,11 +735,11 @@ def resume(
 
 @app.command("phase-gate")
 def phase_gate(
-    phase: SpecShipPhase = typer.Option("validate", "--phase", help="SpecShip 工程名"),
+    phase: WorkflowPhase = typer.Option("validate", "--phase", help="工程名"),
     change_id: str = typer.Option(..., "--change-id", help="変更ID"),
     path: Path | None = typer.Option(None, "--path", help="対象プロジェクトディレクトリ"),
 ) -> None:
-    """SpecShip 統合フェーズ境界ゲートを検証する。"""
+    """フェーズ境界ゲートを検証する。"""
     root = (path or find_project_root()).resolve()
     res = evaluate_phase_gate(root, phase=phase, change_id=change_id)
     for w in res.warnings:

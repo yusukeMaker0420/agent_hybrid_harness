@@ -10,4 +10,4 @@ from __future__ import annotations
 __all__ = ["__version__", "HARNESS_NAME"]
 
 HARNESS_NAME = "guarded-ai-dev-harness"
-__version__ = "0.1.0"
+__version__ = "0.2.0"

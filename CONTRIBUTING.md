@@ -27,4 +27,4 @@ pytest -v
 1. **Keep Core Technology-Agnostic**: Modules under `src/harness/` (excluding `src/harness/adapters/unity/`) must not import or hardcode Unity, React, Laravel, Go, or other stack-specific dependencies.
 2. **Never Weaken Safety or Approval Defaults**: Changes to approval guards, test quality audits, or safety checks must include negative regression tests proving the bypass is blocked.
 3. **No Personal Info or Secrets**: Never commit local absolute paths, usernames, email addresses, API keys, or proprietary project assets.
-4. **License Compliance**: Any external OSS reference or code must have a verified, compatible open-source license and be recorded in `integrations/external-sources.yaml` and `NOTICE`.
+4. **License Compliance**: Record external integrations in `integrations/external-sources.yaml`. Update NOTICE when attribution applies, preserve historical notices, and regenerate the dependency inventory when Python dependencies change. Keep the bundled skills usable without external skill packages.

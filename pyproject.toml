@@ -5,13 +5,13 @@
 
 [project]
 name = "guarded-ai-dev-harness"
-version = "0.1.0"
+version = "0.2.0"
 description = "Technology-agnostic guarded autonomous AI development harness with batch approval, mechanical quality gates, and spec-driven traceability."
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
 license = "LicenseRef-All-Rights-Reserved"
 license-files = ["LICENSE", "NOTICE", "integrations/licenses/*.txt"]
-keywords = ["ai", "agent", "harness", "sdd", "tdd", "quality-gates", "openspec", "specship"]
+keywords = ["ai", "agent", "harness", "sdd", "tdd", "quality-gates", "workflow", "traceability"]
 dependencies = [
     "pydantic>=2.10,<3",
     "pyyaml>=6.0.2,<7",
@@ -57,6 +57,8 @@ only-include = [
     "src/harness",
     "agents",
     "integrations/external-sources.yaml",
+    "integrations/README.md",
+    "integrations/python-dependencies.csv",
     "installers/pre-commit.sh",
     "installers/project-ci.yml",
     "profiles/context-routing.default.yaml",

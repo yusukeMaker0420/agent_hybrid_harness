@@ -17,7 +17,7 @@ Understanding the distinction between **mechanically prevented**, **post-hoc det
 
 - `guarded-ai-dev-harness` itself **never** transmits source code, specifications, tests, or logs to any proprietary external telemetry server.
 - When calling optional OpenSpec CLI, `OPENSPEC_TELEMETRY=0` is explicitly set.
-- Generated MkDocs portals reference Mermaid from CDN by default when rendered in a browser; offline or air-gapped teams should replace `extra_javascript` with a self-hosted local Mermaid bundle.
+- Generated portals display diagram source locally by default. Setting `external_oss.mermaid_cdn` to true loads third-party JavaScript from unpkg in the browser. Keep this disabled for private portals unless the script and its origin have been approved.
 - **AI Model Providers**: What data is transmitted to AI model vendors (Google, OpenAI, Anthropic, etc.) is governed solely by the configuration, privacy controls, and contract of the AI coding tool you use (Antigravity, Codex, Cursor, etc.).
 
 ## 3. Prohibited Operations

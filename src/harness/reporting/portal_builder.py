@@ -278,6 +278,7 @@ def _write_mkdocs_config(
         "use_directory_urls": True,
         "theme": {
             "name": "material",
+            "font": False,
             "language": profile.project.default_language or "ja",
             "features": [
                 "navigation.tabs",
@@ -298,16 +299,16 @@ def _write_mkdocs_config(
             {
                 "pymdownx.superfences": {
                     "custom_fences": [
-                        {"name": "mermaid", "class": "mermaid", "format": "!!mermaid_placeholder!!"}
+                        {"name": "mermaid", "class": "mermaid" if profile.external_oss.mermaid_cdn else "diagram-source", "format": "!!mermaid_placeholder!!"}
                     ]
                 }
             },
         ],
         "extra_css": ["stylesheets/extra.css"],
-        "extra_javascript": [
-            "https://unpkg.com/mermaid@11/dist/mermaid.min.js",
-            "javascripts/mermaid-init.js",
-        ],
+        "extra_javascript": (
+            ["https://unpkg.com/mermaid@11/dist/mermaid.min.js", "javascripts/mermaid-init.js"]
+            if profile.external_oss.mermaid_cdn else []
+        ),
         "nav": nav,
     }
     raw_yaml = yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False)

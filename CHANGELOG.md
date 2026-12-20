@@ -2,7 +2,15 @@
 
 All notable changes to `guarded-ai-dev-harness` will be documented in this file.
 
-## [0.1.0] - Unreleased (Public Release Candidate)
+## [0.2.0] - Unreleased
+
+- Reimplemented phase checks, repair budgets, integrity inventories, recovery and citations.
+- Made the bundled development skills self-contained. Workflow steps use phase.
+- Kept the old project flags readable. They no longer select companion skills.
+- Made remote diagram rendering opt-in and disabled remote theme fonts.
+- Added compatibility tests and a dependency review inventory.
+
+## [0.1.0] - Public Release Candidate
 
 ### Added
 - Technology-agnostic Core (`src/harness/core/`, `approval/`, `guards/`, `workflow/`, `validation/`, `reporting/`, `installation/`, `cli/`).

@@ -1,6 +1,6 @@
 ---
 name: documentation-generation
-description: 承認済み仕様・画面仕様・関連資料・テスト結果から仕様ポータル（MkDocs Material + Mermaid）を決定的に生成・更新するときに使う。
+description: 承認済み仕様・画面仕様・関連資料・テスト結果から仕様ポータル（MkDocs Material、図の描画は任意）を決定的に生成・更新するときに使う。
 ---
 
 # Documentation Generation

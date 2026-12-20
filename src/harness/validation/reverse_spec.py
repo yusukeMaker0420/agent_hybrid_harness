@@ -1,34 +1,20 @@
-"""多言語対応 仕様復元コードグラフ生成・ID採番・旧新比較モジュール（Reverse Spec Flow 移植）。
-
-@file src/harness/validation/reverse_spec.py
-@description 任意の言語のソースツリーを走査して 100% 網羅の分母（`recovery/code-graph.json`）を
-    生成し、衝突しない次期 `SPEC-XXX` ID の採番、および旧新システムの独立解析結果の差分分類
-    （移植漏れ / 回帰バグ候補 / 意図的な変更 / 新規機能 等）を支援する。
-
-Why:
-    参照元の Unity C# 専用コードグラフを言語非依存に再構築し、Python / JS / TS / Go / C# /
-    その他言語でも「主要ファイルだけ見て終わりにしない」根拠付き仕様復元を実現するため。
-"""
+"""Inventory source files and compare two inventories using the public recovery JSON format."""
 
 from __future__ import annotations
 
+import ast
 import json
+import os
 import re
+from collections.abc import Iterator
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from harness.core.config import load_project_profile
-from harness.core.paths import normalize_rel_path
+from harness.core.paths import ensure_within_repo
 from harness.validation.spec_validator import split_frontmatter
-
-PY_SYMBOL_RE = re.compile(r"^\s*(?:class|def|async\s+def)\s+([A-Za-z_][A-Za-z0-9_]*)", re.MULTILINE)
-JS_SYMBOL_RE = re.compile(
-    r"(?:export\s+)?(?:async\s+)?(?:function|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)|(?:export\s+)?const\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*(?:async\s*)?\("
-)
-GO_SYMBOL_RE = re.compile(r"^\s*(?:func(?:\s*\([^)]*\))?\s+([A-Za-z_][A-Za-z0-9_]*)|type\s+([A-Za-z_][A-Za-z0-9_]*)\s+struct)", re.MULTILINE)
-CS_SYMBOL_RE = re.compile(r"\b(?:class|interface|struct|record)\s+([A-Za-z_][A-Za-z0-9_]*)")
-ROUTE_RE = re.compile(r"""(?:app|router)\.(?:get|post|put|patch|delete)\s*\(\s*["']([^"']+)["']""", re.I)
 
 DiffCategory = Literal[
     "migration_gap",
@@ -41,124 +27,142 @@ DiffCategory = Literal[
     "unknown",
 ]
 
+_SKIP = frozenset(
+    [".git", ".venv", "node_modules", "__pycache__", "dist", "build", "artifacts", "site"]
+)
+_WEB = frozenset([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"])
+_ROUTE = re.compile(
+    r"""\b(?:router|app)\.(?:post|delete|get|patch|put)\s*\(\s*(['"])([^'"]+)\1""", re.I
+)
+_DECLARATIONS = {
+    ".py": (r"^\s*(?:def|async\s+def|class)\s+([^\W\d]\w*)",),
+    "web": (
+        r"\b(?:class|function)\s+([a-zA-Z_$][\w$]*)",
+        r"\bconst\s+([a-zA-Z_$][\w$]*)\s*=\s*(?:async\s*)?\(",
+    ),
+    ".cs": (r"\b(?:interface|record|class|struct)\s+([^\W\d]\w*)",),
+    ".go": (r"^\s*type\s+(\w+)\s+struct\b", r"^\s*func\s*(?:\([^)]*\)\s*)?(\w+)\s*\("),
+}
 
-def _extract_symbols(path: Path, text: str) -> list[str]:
-    suffix = path.suffix.lower()
-    if suffix == ".py":
-        return sorted(set(PY_SYMBOL_RE.findall(text)))
-    if suffix in {".js", ".ts", ".mjs", ".cjs", ".jsx", ".tsx"}:
-        found = []
-        for g1, g2 in JS_SYMBOL_RE.findall(text):
-            if g1 or g2:
-                found.append(g1 or g2)
-        return sorted(set(found))
-    if suffix == ".go":
-        found = []
-        for g1, g2 in GO_SYMBOL_RE.findall(text):
-            if g1 or g2:
-                found.append(g1 or g2)
-        return sorted(set(found))
-    if suffix == ".cs":
-        return sorted(set(CS_SYMBOL_RE.findall(text)))
-    return []
+
+def _names(extension: str, source: str) -> list[str]:
+    if extension == ".py":
+        try:
+            tree = ast.parse(source)
+        except (SyntaxError, ValueError, RecursionError):
+            # Incomplete files still contribute to the inventory.
+            pass
+        else:
+            return sorted(
+                {
+                    node.name
+                    for node in ast.walk(tree)
+                    if isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef)
+                }
+            )
+    language = "web" if extension in _WEB else extension
+    names: set[str] = set()
+    for rule in _DECLARATIONS.get(language, ()):
+        names.update(re.findall(rule, source, flags=re.MULTILINE))
+    return sorted(names)
+
+
+@dataclass(frozen=True)
+class _Module:
+    path: str
+    extension: str
+    line_count: int
+    symbols: list[str]
+    routes: list[str]
+    spec_status: str = "observed_unextracted"
+
+
+def _inventory(root: Path, sources: list[str], destination: Path) -> Iterator[_Module]:
+    visited: set[Path] = set()
+    for folder in sources:
+        base = ensure_within_repo(root, folder)
+        if _SKIP.intersection(base.relative_to(root).parts):
+            continue
+        for current, dirs, files in os.walk(base):
+            here = Path(current)
+            dirs[:] = sorted(set(dirs) - _SKIP)
+            for name in files:
+                path = here / name
+                if (
+                    path in visited
+                    or path == destination
+                    or path.is_symlink()
+                    or not path.is_file()
+                ):
+                    continue
+                try:
+                    raw = ensure_within_repo(root, path).read_bytes()
+                except (ValueError, OSError):
+                    continue
+                visited.add(path)
+                if 0 in raw:
+                    continue
+                text = raw.decode("utf-8", errors="replace")
+                ext = path.suffix.lower()
+                yield _Module(
+                    path.relative_to(root).as_posix(),
+                    ext,
+                    len(text.splitlines()),
+                    _names(ext, text),
+                    sorted({m[2] for m in _ROUTE.finditer(text)}),
+                )
 
 
 def build_code_graph(repo_root: Path, output_path: Path | None = None) -> dict[str, Any]:
-    """プロジェクトのソースツリーを走査し、技術非依存のコードグラフ JSON を生成する。"""
-    profile = load_project_profile(repo_root)
-    modules: list[dict[str, Any]] = []
-    ignored_dirs = {".git", ".venv", "node_modules", "__pycache__", "dist", "build", "artifacts", "site"}
-
-    for src_root in profile.paths.source_roots:
-        base = repo_root / normalize_rel_path(src_root)
-        if not base.is_dir():
-            continue
-        for file_path in sorted(base.rglob("*")):
-            if not file_path.is_file() or file_path.is_symlink():
-                continue
-            if any(part in ignored_dirs for part in file_path.parts):
-                continue
-            try:
-                raw = file_path.read_bytes()
-            except OSError:
-                continue
-            if b"\x00" in raw:
-                continue
-            text = raw.decode("utf-8", errors="replace")
-            modules.append(
-                {
-                    "path": file_path.relative_to(repo_root).as_posix(),
-                    "extension": file_path.suffix.lower(),
-                    "line_count": len(text.splitlines()),
-                    "symbols": _extract_symbols(file_path, text),
-                    "routes": sorted(set(ROUTE_RE.findall(text))),
-                    "spec_status": "observed_unextracted",
-                }
-            )
-
-    graph: dict[str, Any] = {
-        "generated_at": datetime.now(UTC).isoformat(),
-        "project": profile.project.name,
-        "languages": profile.project.languages,
-        "totals": {
-            "modules": len(modules),
-            "total_lines": sum(int(m["line_count"]) for m in modules),
-            "total_symbols": sum(len(m["symbols"]) for m in modules),
-        },
-        "modules": modules,
-    }
-
-    target = output_path or (repo_root / "recovery" / "code-graph.json")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(graph, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    root = repo_root.resolve()
+    config = load_project_profile(root)
+    destination = output_path or ensure_within_repo(root, "recovery/code-graph.json")
+    modules = list(_inventory(root, config.paths.source_roots, destination.resolve()))
+    modules.sort(key=lambda item: Path(item.path))
+    graph = dict(
+        generated_at=datetime.now(UTC).isoformat(),
+        project=config.project.name,
+        languages=config.project.languages,
+        modules=[asdict(item) for item in modules],
+        totals=dict(
+            modules=len(modules),
+            total_lines=sum(item.line_count for item in modules),
+            total_symbols=sum(len(item.symbols) for item in modules),
+        ),
+    )
+    destination.parent.mkdir(exist_ok=True, parents=True)
+    with destination.open("w", encoding="utf-8", newline="\n") as stream:
+        json.dump(graph, stream, indent=2, ensure_ascii=False)
+        stream.write("\n")
     return graph
 
 
 def next_spec_id(repo_root: Path, prefix: str = "SPEC") -> str:
-    """正式仕様ディレクトリ内の既存 ID を走査し、衝突しない次の連番 ID を返す。"""
-    profile = load_project_profile(repo_root)
-    specs_dir = repo_root / normalize_rel_path(profile.paths.specs_dir)
-    max_num = 0
-    pattern = re.compile(rf"^{re.escape(prefix)}-(\d+)$")
-
-    if specs_dir.is_dir():
-        for md_file in specs_dir.rglob("*.md"):
-            raw_fm, _, err = split_frontmatter(md_file.read_text(encoding="utf-8", errors="replace"))
-            if err or not raw_fm:
-                continue
-            match = pattern.match(str(raw_fm.get("spec_id", "")))
-            if match:
-                max_num = max(max_num, int(match.group(1)))
-    return f"{prefix}-{max_num + 1:03d}"
+    folder = ensure_within_repo(repo_root, load_project_profile(repo_root).paths.specs_dir)
+    serial = 1
+    for doc in folder.rglob("*.md"):
+        if doc.is_symlink() or not doc.is_file():
+            continue
+        metadata, _, error = split_frontmatter(doc.read_text(encoding="utf-8", errors="replace"))
+        if metadata and not error:
+            namespace, separator, digits = str(metadata.get("spec_id", "")).rpartition("-")
+            if separator and namespace == prefix and digits.isdecimal():
+                serial = max(serial, int(digits) + 1)
+    return f"{prefix}-{serial:03d}"
 
 
-def compare_code_graphs(legacy_graph: dict[str, Any], target_graph: dict[str, Any]) -> dict[str, Any]:
-    """独立解析した旧システムと新システムのコードグラフからシンボル・ルート差分を抽出する。
-
-    Why:
-        要件25に従い、旧システムを無条件に正とみなさず、まずは独立した機械差分として
-        「旧のみ（移植漏れ候補）」「新のみ（新規機能候補）」「共通」を整理する。
-    """
-    legacy_modules: list[dict[str, Any]] = list(legacy_graph.get("modules", []))
-    target_modules: list[dict[str, Any]] = list(target_graph.get("modules", []))
-    legacy_syms = {sym for m in legacy_modules for sym in m.get("symbols", [])}
-    target_syms = {sym for m in target_modules for sym in m.get("symbols", [])}
-    legacy_routes = {rt for m in legacy_modules for rt in m.get("routes", [])}
-    target_routes = {rt for m in target_modules for rt in m.get("routes", [])}
-    return {
-        "only_in_legacy_symbols": sorted(legacy_syms - target_syms),
-        "only_in_target_symbols": sorted(target_syms - legacy_syms),
-        "shared_symbols": sorted(legacy_syms & target_syms),
-        "only_in_legacy_routes": sorted(legacy_routes - target_routes),
-        "only_in_target_routes": sorted(target_routes - legacy_routes),
-        "classification_categories": [
-            "migration_gap",
-            "regression_candidate",
-            "intentional_change",
-            "new_feature",
-            "architecture_change",
-            "stale_doc_mismatch",
-            "contradiction",
-            "unknown",
-        ],
-    }
+def compare_code_graphs(
+    legacy_graph: dict[str, Any], target_graph: dict[str, Any]
+) -> dict[str, Any]:
+    """Report observed differences. Their business meaning requires independent review."""
+    result = {"classification_categories": list(get_args(DiffCategory))}
+    for key in ("routes", "symbols"):
+        before, after = (
+            {value for module in graph.get("modules", ()) for value in module.get(key, ())}
+            for graph in (legacy_graph, target_graph)
+        )
+        result[f"only_in_legacy_{key}"] = sorted(before.difference(after))
+        result[f"only_in_target_{key}"] = sorted(after.difference(before))
+        if key == "symbols":
+            result["shared_symbols"] = sorted(before.intersection(after))
+    return result

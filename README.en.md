@@ -2,6 +2,9 @@
 
 [日本語版 README](README.md) | [Architecture & Inheritance](docs/architecture.md) | [External OSS Integrations](integrations/README.md) | [Security Policy](SECURITY.md)
 
+**Prior written permission is required for use.** See [LICENSE](LICENSE) and the [dependency review](integrations/README.md).
+All 16 bundled skills work without companion skill packages. Workflow checks, integrity and recovery run locally. The OpenSpec CLI is optional. Portal diagrams show source by default. Set `external_oss.mermaid_cdn` to true to enable remote rendering via unpkg.
+
 **A technology-agnostic, guarded autonomous AI development harness** that lets engineers—including less experienced developers—delegate implementation autonomously to AI coding agents while mechanically preventing unapproved specification changes, weakened tests, regressions, and incomplete acceptance.
 
 > **Core Principle:** AI handles implementation judgment; deterministic programs enforce guardrails and collect evidence; humans retain authority over specifications and acceptance criteria.
@@ -179,7 +182,7 @@ guarded-harness uninstall
 | `guarded-harness docs-build` / `docs-serve` | Deterministically build / locally serve MkDocs Material spec portal |
 | `guarded-harness report` / `review-diff` | Generate quality/acceptance report and 4-part review diff |
 | `guarded-harness resume --change-id ...` | Re-validate base commit, diffs, approval, and freshness before resuming |
-| `guarded-harness phase-gate --phase ... --change-id ...` | Enforce SpecShip phase transitions |
+| `guarded-harness phase-gate --phase ... --change-id ...` | Verify phase evidence, approvals and independent review |
 | `guarded-harness workflow start\|validate\|finish` | Manage workflow baseline, validation, and completion |
 
 *(Note: AI reasoning steps such as writing specs, authoring code, or performing exploratory QA are executed by the AI coding agent—not by the CLI alone.)*

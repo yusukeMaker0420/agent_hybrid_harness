@@ -1,20 +1,14 @@
-"""SpecShip 統合フェーズ境界ゲート（8工程対応・承認優先・修復上限強制）。
-
-@file src/harness/workflow/phase_gate.py
-@description RECON / PLAN / APPROVAL / BUILD / VALIDATE / RECOVER / SHIP / RESUME の
-    各フェーズ遷移条件を機械検証する。
-
-Why:
-    要件13「SpecShipを開発工程の進行役として利用し、既存の承認・安全性・品質ガードを
-    置き換えないこと」「自律モードによって仕様・テストの変更承認を省略できないようにすること」
-    「同一問題の修復回数および全体の再試行回数に上限を設けること」をコード上で強制するため。
-"""
+"""Evaluate the evidence required at each workflow boundary."""
 
 from __future__ import annotations
 
-import json
+from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
+
+from pydantic import BaseModel, StrictBool
 
 from harness.approval.guard import (
     check_protected_changes,
@@ -27,252 +21,239 @@ from harness.core.git_ops import get_head_commit, is_git_repo
 from harness.core.models import (
     ApprovalRecord,
     PhaseGateState,
-    SpecShipPhase,
+    ProjectProfile,
     ValidationVerdict,
+    WorkflowPhase,
 )
-from harness.core.paths import ensure_within_repo, normalize_rel_path
+from harness.core.paths import ensure_within_repo
 from harness.validation.quality_gate import compute_workspace_fingerprint
 
 
 @dataclass
 class PhaseGateResult:
-    """フェーズ境界ゲートの評価結果。"""
-
     ok: bool
-    phase: SpecShipPhase
+    phase: WorkflowPhase
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class _Requirements:
+    approval: bool = False
+    state: bool = False
+    completed: bool = False
+    review: bool = False
+
+
+_WORK = _Requirements(approval=True, state=True)
+_RELEASE = _Requirements(approval=True, state=True, completed=True, review=True)
+_REQUIREMENTS: dict[WorkflowPhase, _Requirements] = {
+    "plan": _Requirements(),
+    "approval": _Requirements(approval=True),
+    "recover": _WORK,
+    "resume": _WORK,
+    "build": _Requirements(approval=True, state=True, completed=True),
+    "validate": _RELEASE,
+    "ship": _RELEASE,
+}
+
+
+def _artifacts(root: Path, profile: ProjectProfile) -> Path:
+    return ensure_within_repo(root, profile.paths.artifacts_dir)
+
+
 def state_file_path(repo_root: Path, change_id: str) -> Path:
     validate_change_id(change_id)
-    profile = load_project_profile(repo_root)
-    rel = f"{normalize_rel_path(profile.paths.artifacts_dir)}/gates/{change_id}.state.json"
-    return ensure_within_repo(repo_root, rel, forbid_symlinks=True)
+    base = _artifacts(repo_root, load_project_profile(repo_root))
+    return ensure_within_repo(repo_root, base / "gates" / f"{change_id}.state.json")
 
 
 def verdict_file_path(repo_root: Path, change_id: str) -> Path:
     validate_change_id(change_id)
-    profile = load_project_profile(repo_root)
-    rel = f"{normalize_rel_path(profile.paths.artifacts_dir)}/verdicts/{change_id}.json"
-    return ensure_within_repo(repo_root, rel, forbid_symlinks=True)
+    base = _artifacts(repo_root, load_project_profile(repo_root))
+    return ensure_within_repo(repo_root, base / "verdicts" / f"{change_id}.json")
 
 
-def record_repair_attempt(repo_root: Path, change_id: str, issue_key: str, reason: str = "") -> PhaseGateState:
-    """修復試行回数を記録し、同一問題上限または全体上限を超えた場合は例外で停止する。"""
-    profile = load_project_profile(repo_root)
-    sfile = state_file_path(repo_root, change_id)
-    if sfile.is_file():
-        state = PhaseGateState.model_validate(json.loads(sfile.read_text(encoding="utf-8")))
+def _read_state(file: Path, cid: str) -> PhaseGateState:
+    data = PhaseGateState.model_validate_json(file.read_bytes())
+    if data.change_id != cid or any(n < 0 for n in data.same_issue_attempts.values()):
+        raise ValueError(f"変更 {cid} の状態記録が不正です。")
+    return data
+
+
+def _limits(state: PhaseGateState, profile: ProjectProfile) -> Iterator[str]:
+    per_issue = min(state.max_same_issue_repairs, profile.gates.max_same_issue_repairs)
+    overall = min(state.max_repair_cycles, profile.gates.max_repair_cycles)
+    for key, used in state.same_issue_attempts.items():
+        if used > per_issue:
+            yield f"SAME_ISSUE_REPAIR_LIMIT_EXCEEDED: {key} ({used}/{per_issue})"
+    if state.repair_attempts > overall:
+        yield f"TOTAL_REPAIR_LIMIT_EXCEEDED: {state.repair_attempts}/{overall}"
+
+
+def record_repair_attempt(
+    repo_root: Path, change_id: str, issue_key: str, reason: str = ""
+) -> PhaseGateState:
+    file = state_file_path(repo_root, change_id)
+    config = load_project_profile(repo_root)
+    if file.exists():
+        previous = _read_state(file, change_id)
     else:
-        state = PhaseGateState(
+        previous = PhaseGateState(
             change_id=change_id,
-            max_repair_cycles=profile.gates.max_repair_cycles,
-            max_same_issue_repairs=profile.gates.max_same_issue_repairs,
+            max_same_issue_repairs=config.gates.max_same_issue_repairs,
+            max_repair_cycles=config.gates.max_repair_cycles,
         )
-
-    state.repair_attempts += 1
-    state.same_issue_attempts[issue_key] = state.same_issue_attempts.get(issue_key, 0) + 1
-    state.current_phase = "recover"
-    state.last_failure_reason = reason or f"repair triggered for {issue_key}"
-
-    sfile.parent.mkdir(parents=True, exist_ok=True)
-    sfile.write_text(state.model_dump_json(indent=2) + "\n", encoding="utf-8", newline="\n")
-
-    if state.same_issue_attempts[issue_key] > state.max_same_issue_repairs:
-        raise ValueError(
-            f"SAME_ISSUE_REPAIR_LIMIT_EXCEEDED: 同一問題 '{issue_key}' の修復試行回数 "
-            f"({state.same_issue_attempts[issue_key]}) が上限 ({state.max_same_issue_repairs}) を超過しました。"
-        )
-    if state.repair_attempts > state.max_repair_cycles:
-        raise ValueError(
-            f"TOTAL_REPAIR_LIMIT_EXCEEDED: 全体の修復試行回数 ({state.repair_attempts}) が上限 "
-            f"({state.max_repair_cycles}) を超過しました。人間へエスカレーションしてください。"
-        )
-    return state
+    counts = Counter(previous.same_issue_attempts)
+    counts.update([issue_key])
+    attempt = previous.model_copy(
+        update={
+            "current_phase": "recover",
+            "same_issue_attempts": dict(counts),
+            "repair_attempts": previous.repair_attempts + 1,
+            "updated_at": datetime.now(UTC).isoformat(),
+            "last_failure_reason": reason or f"repair triggered for {issue_key}",
+        }
+    )
+    # Persist even a refused attempt so a later resume cannot reset the budget.
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes((attempt.model_dump_json(indent=2) + "\n").encode())
+    problems = list(_limits(attempt, config))
+    if problems:
+        raise ValueError("\n".join(problems))
+    return attempt
 
 
-def evaluate_phase_gate(
-    repo_root: Path,
-    phase: SpecShipPhase,
-    change_id: str,
-) -> PhaseGateResult:
-    """SpecShip 統合工程のフェーズ境界ゲートをフェイルクローズで検証する。"""
-    validate_change_id(change_id)
-    profile = load_project_profile(repo_root)
-    errors: list[str] = []
-    warnings: list[str] = []
+class _Latest(BaseModel):
+    report_path: str
 
-    changes_dir = repo_root / normalize_rel_path(profile.paths.changes_dir) / change_id
-    sfile = state_file_path(repo_root, change_id)
-    vfile = verdict_file_path(repo_root, change_id)
-    app_file = approval_file_path(repo_root, change_id, profile)
 
-    # RECON: 既存調査・コードグラフ確認
-    if phase == "recon":
-        graph = repo_root / "recovery" / "code-graph.json"
-        if not graph.is_file():
-            warnings.append("recovery/code-graph.json が未生成です（`code-graph` 実行を推奨）。")
-        return PhaseGateResult(ok=True, phase=phase, errors=errors, warnings=warnings)
+class _Validation(BaseModel):
+    workspace_fingerprint: str
 
-    # PLAN: 変更計画の必須3成果物検査
-    if phase in ("plan", "approval", "build", "validate", "recover", "ship", "resume"):
-        for fname in ("proposal.md", "design.md", "tasks.md"):
-            if not (changes_dir / fname).is_file():
-                errors.append(
-                    f"変更計画成果物が不足しています: {normalize_rel_path(profile.paths.changes_dir)}/{change_id}/{fname}"
-                )
-    if phase == "plan":
-        return PhaseGateResult(ok=len(errors) == 0, phase=phase, errors=errors, warnings=warnings)
 
-    # APPROVAL 以降: 承認ガードは自律モードを含め一切省略不可
-    if app_file.is_file():
-        try:
-            app_rec = ApprovalRecord.model_validate(json.loads(app_file.read_text(encoding="utf-8")))
-            for iss in verify_approval_record_integrity(app_rec, profile):
-                errors.append(f"[{iss.code}] {iss.path}: {iss.message}")
-        except Exception as exc:  # noqa: BLE001
-            errors.append(f"承認記録の形式が不正です: {exc}")
+class _Sync(BaseModel):
+    ok: StrictBool
+    review_candidates: list[object]
 
-    if is_git_repo(repo_root):
-        base_for_guard: str | None = None
-        if sfile.is_file():
-            try:
-                base_for_guard = PhaseGateState.model_validate(
-                    json.loads(sfile.read_text(encoding="utf-8"))
-                ).base_commit
-            except Exception:  # noqa: BLE001
-                base_for_guard = None
-        guard_res = check_protected_changes(repo_root, change_id=change_id, base_ref=base_for_guard)
-        if not guard_res.ok:
-            errors.extend(guard_res.errors)
 
-    if phase == "approval":
-        return PhaseGateResult(ok=len(errors) == 0, phase=phase, errors=errors, warnings=warnings)
+def _review_reports(root: Path, base: Path, review: ValidationVerdict) -> Iterator[str]:
+    latest = ensure_within_repo(root, base / "validations/latest.json")
+    sync = ensure_within_repo(root, base / "reports/spec-sync-latest.json")
+    if latest.exists():
+        pointer = _Latest.model_validate_json(latest.read_bytes())
+        file = ensure_within_repo(root, pointer.report_path, must_exist=True)
+        result = _Validation.model_validate_json(file.read_bytes())
+        if result.workspace_fingerprint != compute_workspace_fingerprint(root):
+            yield "STALE_VALIDATION_RESULT: 作業内容が変わりました。再検証してください。"
+        run_sync = ensure_within_repo(root, file.with_name("spec-sync.json"))
+        if run_sync.exists():
+            sync = run_sync
+    if not sync.exists():
+        return
+    report = _Sync.model_validate_json(sync.read_bytes())
+    if not report.ok:
+        yield "SpecSyncGuard の指摘が解決していません。"
+    if report.review_candidates:
+        if review.spec_sync_decision not in {"updated", "no_spec_change_justified"}:
+            yield "仕様変更の要否を spec_sync_decision に記録してください。"
+        elif (
+            review.spec_sync_decision == "no_spec_change_justified"
+            and not review.spec_sync_note.strip()
+        ):
+            yield "仕様を変更しない理由を spec_sync_note に記録してください。"
 
-    # RESUME: 中断再開時の基準コミット・承認・完了工程の再検証（要件13）
-    if phase == "resume":
-        if not sfile.is_file():
-            errors.append(f"再開対象の状態ファイルが存在しません: {sfile.relative_to(repo_root).as_posix()}")
-            return PhaseGateResult(ok=False, phase=phase, errors=errors, warnings=warnings)
-        state = PhaseGateState.model_validate(json.loads(sfile.read_text(encoding="utf-8")))
-        current_head = get_head_commit(repo_root) if is_git_repo(repo_root) else None
-        if state.base_commit and current_head and state.base_commit != current_head:
-            warnings.append(
-                f"再開時の HEAD ({current_head[:10]}) が開始基準コミット ({state.base_commit[:10]}) から進んでいます。差分と承認を再確認してください。"
-            )
-        if state.repair_attempts > state.max_repair_cycles:
-            errors.append(f"修復上限 ({state.max_repair_cycles}) を超過した状態のため自動再開できません。")
-        return PhaseGateResult(ok=len(errors) == 0, phase=phase, errors=errors, warnings=warnings)
 
-    # BUILD / RECOVER / VALIDATE / SHIP: 状態ファイル・修復上限・ビルド緑検査
-    if not sfile.is_file():
-        errors.append(f"フェーズ状態ファイルが存在しません: {sfile.relative_to(repo_root).as_posix()}")
-        return PhaseGateResult(ok=False, phase=phase, errors=errors, warnings=warnings)
-
-    try:
-        state = PhaseGateState.model_validate(json.loads(sfile.read_text(encoding="utf-8")))
-    except Exception as exc:  # noqa: BLE001
-        errors.append(f"状態ファイルの形式が不正です: {exc}")
-        return PhaseGateResult(ok=False, phase=phase, errors=errors, warnings=warnings)
-
-    if state.repair_attempts > profile.gates.max_repair_cycles:
-        errors.append(
-            f"修復試行回数 ({state.repair_attempts}) が全体上限 ({profile.gates.max_repair_cycles}) を超えています。"
-        )
-    for issue_key, count in state.same_issue_attempts.items():
-        if count > profile.gates.max_same_issue_repairs:
-            errors.append(
-                f"同一問題 '{issue_key}' の修復試行回数 ({count}) が上限 ({profile.gates.max_same_issue_repairs}) を超えています。"
-            )
-
-    if phase == "recover":
-        return PhaseGateResult(ok=len(errors) == 0, phase=phase, errors=errors, warnings=warnings)
-
-    if not state.tasks_completed:
-        errors.append("tasks_completed が false です（未完了タスクが残っています）。")
-    if not state.build_green:
-        errors.append("build_green が false です（テストまたはビルドが未通過です）。")
-
-    if phase == "build":
-        return PhaseGateResult(ok=len(errors) == 0, phase=phase, errors=errors, warnings=warnings)
-
-    # VALIDATE / SHIP: 独立レビュー（ValidationVerdict）必須検査
-    if not vfile.is_file():
-        errors.append(f"独立レビュー判定ファイルがありません: {vfile.relative_to(repo_root).as_posix()}")
-        return PhaseGateResult(ok=False, phase=phase, errors=errors, warnings=warnings)
-
-    try:
-        verdict = ValidationVerdict.model_validate(json.loads(vfile.read_text(encoding="utf-8")))
-    except Exception as exc:  # noqa: BLE001
-        errors.append(f"ValidationVerdict スキーマ違反: {exc}")
-        return PhaseGateResult(ok=False, phase=phase, errors=errors, warnings=warnings)
-
-    if verdict.change_id != change_id:
-        errors.append(f"Verdict の change_id ({verdict.change_id}) が対象 ({change_id}) と一致しません。")
-
+def _review(
+    root: Path,
+    config: ProjectProfile,
+    state: PhaseGateState,
+    tests_changed: bool,
+) -> Iterator[str]:
+    path = verdict_file_path(root, state.change_id)
+    if not path.is_file():
+        yield f"独立レビュー判定がありません ({path.name})"
+        return
+    review = ValidationVerdict.model_validate_json(path.read_bytes())
+    if (review.change_id, review.workflow) != (state.change_id, state.workflow):
+        yield "独立レビューの change_id または workflow が状態記録と一致しません。"
     if (
-        profile.gates.require_independent_reviewer
-        and verdict.workflow in ("standard", "strict", "refactor")
-        and verdict.reviewer_id.strip().lower() == verdict.developer_id.strip().lower()
+        config.gates.require_independent_reviewer
+        and state.workflow in {"standard", "strict", "refactor"}
+        and review.developer_id.strip().casefold() == review.reviewer_id.casefold()
     ):
-        errors.append(
-            f"自己承認禁止違反: reviewer_id ('{verdict.reviewer_id}') と developer_id ('{verdict.developer_id}') が同一です。"
+        yield "自己承認禁止。実装担当者以外のレビューが必要です。"
+    if not review.developer_id.strip():
+        yield "実装担当者が未記入です。"
+    if review.verdict != "PASS":
+        yield f"独立レビュー未通過 ({review.verdict})"
+    if review.blocking_issues:
+        yield f"ブロッキング指摘が {len(review.blocking_issues)} 件あります。"
+    if not any(item.strip() for item in review.evidence_paths):
+        yield "レビューの evidence_paths を指定してください。"
+    if tests_changed and not review.test_semantics_reviewed:
+        yield "変更したテストの意味と期待値を確認し test_semantics_reviewed を記録してください。"
+    yield from _review_reports(root, _artifacts(root, config), review)
+
+
+def _evaluate(root: Path, cid: str, phase: WorkflowPhase, warnings: list[str]) -> Iterator[str]:
+    config = load_project_profile(root)
+    if phase == "recon":
+        if not (root / "recovery/code-graph.json").is_file():
+            warnings.append("code-graph を実行するとソースの一覧を確認できます。")
+        return
+
+    required = _REQUIREMENTS[phase]
+    folder = ensure_within_repo(root, config.paths.changes_dir) / cid
+    for doc in ("proposal.md", "design.md", "tasks.md"):
+        if not ensure_within_repo(root, folder / doc).is_file():
+            yield f"変更計画に {doc} がありません ({cid})"
+    if not required.approval:
+        return
+
+    record = approval_file_path(root, cid, config)
+    if record.exists():
+        approval = ApprovalRecord.model_validate_json(record.read_bytes())
+        for issue in verify_approval_record_integrity(approval, config):
+            yield f"[{issue.code}] {issue.path}: {issue.message}"
+
+    file = state_file_path(root, cid)
+    state = _read_state(file, cid) if file.exists() else None
+    tests_changed = False
+    if is_git_repo(root):
+        baseline = state.base_commit if state else None
+        changes = check_protected_changes(root, change_id=cid, base_ref=baseline)
+        if not changes.ok:
+            yield from changes.errors or ["保護対象の承認を確認できません。"]
+        tests_changed = any(
+            classify_protected_path(name, config) == "test" for name in changes.protected_changes
         )
+        if phase == "resume" and baseline:
+            head = get_head_commit(root)
+            if head and head != baseline:
+                warnings.append(f"HEAD が開始時から変わりました ({baseline[:10]} → {head[:10]})。")
 
-    if verdict.verdict == "SKIPPED":
-        errors.append("独立レビューが SKIPPED 状態のため通過できません（SpecShip 準拠）。")
-    elif verdict.verdict != "PASS":
-        errors.append(f"独立レビュー判定が PASS ではありません: {verdict.verdict}")
+    if not required.state:
+        return
+    if state is None:
+        yield f"状態記録がありません ({file.name})"
+        return
+    yield from _limits(state, config)
+    if required.completed:
+        if not state.tasks_completed:
+            yield "未完了のタスクがあります (tasks_completed)。"
+        if not state.build_green:
+            yield "テストまたはビルドが未通過です (build_green)。"
+    if required.review:
+        yield from _review(root, config, state, tests_changed)
 
-    if verdict.blocking_issues:
-        errors.append(f"未解決のブロッキング指摘が {len(verdict.blocking_issues)} 件残っています。")
-    if not verdict.evidence_paths:
-        errors.append("独立レビュー判定に証跡パス（evidence_paths）が添付されていません。")
 
-    # テスト変更時の意味上レビュー確認、および仕様同期要レビュー候補の明示判定を必須化
-    if is_git_repo(repo_root):
-        guard_for_tests = check_protected_changes(repo_root, change_id=change_id, base_ref=state.base_commit)
-        changed_tests = [
-            p for p in guard_for_tests.protected_changes if classify_protected_path(p, profile) == "test"
-        ]
-        if changed_tests and verdict.test_semantics_reviewed is not True:
-            errors.append(
-                "テスト変更が含まれていますが、独立レビューのテスト条件・期待結果の意味確認"
-                "（ValidationVerdict.test_semantics_reviewed=true）が完了していません。"
-            )
-
-    artifacts_root = repo_root / normalize_rel_path(profile.paths.artifacts_dir)
-    latest_ptr = artifacts_root / "validations" / "latest.json"
-    sync_ptr = artifacts_root / "reports" / "spec-sync-latest.json"
-    if latest_ptr.is_file():
-        try:
-            latest_meta = json.loads(latest_ptr.read_text(encoding="utf-8"))
-            val_report = json.loads((repo_root / latest_meta["report_path"]).read_text(encoding="utf-8"))
-            if val_report.get("workspace_fingerprint") != compute_workspace_fingerprint(repo_root):
-                errors.append("STALE_VALIDATION_RESULT: 品質ゲート実行後にファイルが変更されているため再検証が必要です。")
-            run_sync = (repo_root / latest_meta["report_path"]).parent / "spec-sync.json"
-            if run_sync.is_file():
-                sync_ptr = run_sync
-        except Exception:  # noqa: BLE001
-            pass
-
-    if sync_ptr.is_file():
-        try:
-            sync_data = json.loads(sync_ptr.read_text(encoding="utf-8"))
-            if not sync_data.get("ok", True):
-                errors.append("SpecSyncGuard が失敗状態です（未定義CHK/API、DB保存漏れ、または画面仕様矛盾を解消してください）。")
-            if sync_data.get("review_candidates"):
-                if verdict.spec_sync_decision is None:
-                    errors.append(
-                        "実装・UI変更に対する仕様同期要レビュー候補が存在するため、"
-                        "ValidationVerdict.spec_sync_decision（updated / no_spec_change_justified）が必須です。"
-                    )
-                elif verdict.spec_sync_decision == "no_spec_change_justified" and not verdict.spec_sync_note.strip():
-                    errors.append(
-                        "spec_sync_decision='no_spec_change_justified' の場合は spec_sync_note に根拠の記載が必要です。"
-                    )
-        except Exception:  # noqa: BLE001
-            pass
-
-    return PhaseGateResult(ok=len(errors) == 0, phase=phase, errors=errors, warnings=warnings)
+def evaluate_phase_gate(repo_root: Path, phase: WorkflowPhase, change_id: str) -> PhaseGateResult:
+    validate_change_id(change_id)
+    warnings: list[str] = []
+    errors: list[str] = []
+    try:
+        errors.extend(_evaluate(repo_root.resolve(), change_id, phase, warnings))
+    except (ValueError, OSError, KeyError) as error:
+        errors.append(f"{phase} の検証に必要な記録が不正です ({error})")
+    return PhaseGateResult(not errors, phase, errors, warnings)
